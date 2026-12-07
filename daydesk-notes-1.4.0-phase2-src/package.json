@@ -1,0 +1,58 @@
+{
+  "name": "daydesk-notes",
+  "version": "1.4.0",
+  "description": "Offline notes and daily tasks for your Windows desktop",
+  "author": "Daydesk Notes",
+  "main": "main.js",
+  "scripts": {
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "koffi": "^2.14.1"
+  },
+  "devDependencies": {
+    "electron": "^42.11.18",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "app.daydesk.notes",
+    "productName": "Daydesk Notes",
+    "artifactName": "Daydesk-Notes-Setup-${version}-x64.${ext}",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "model.js",
+      "app.js",
+      "index.html",
+      "style.css",
+      "icon.ico",
+      "icon.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.ico"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "raakhshakhs",
+      "repo": "Udy",
+      "releaseType": "release"
+    }
+  }
+}

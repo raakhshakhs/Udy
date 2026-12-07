@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Daydesk Notes</title>
+<link rel="stylesheet" href="style.css">
+<script src="model.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body data-panel="compact">
+<header class="bar"><div class="brand"><img src="icon.png" alt="">Daydesk</div><div class="window-actions"><button id="cmdk" class="icon" type="button" aria-label="Command bar (Ctrl+K)" title="Command bar (Ctrl+K)">⌘</button><button id="panel-size" class="icon" type="button" aria-label="Expand panel" title="Expand panel">↗</button><button id="settings" class="icon" type="button" aria-label="Settings" title="Settings">⚙&#xfe0e;</button></div></header>
+<main>
+  <section id="home">
+    <div class="intro"><div id="date"></div><h1 id="heading">Today</h1><div id="summary"></div></div>
+    <nav id="nav" aria-label="Note views"></nav>
+    <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search this view" aria-label="Search this view"></label>
+    <section class="capture" aria-label="Create a note"><h2>Quick add</h2><div id="types"></div></section>
+    <section aria-labelledby="collection"><h2 class="collection" id="collection">Your notes</h2><div id="cards"></div></section>
+  </section>
+  <section id="editor" hidden></section>
+  <section id="preferences" hidden>
+    <button class="back" type="button" data-home>← Back to notes</button>
+    <h1>Settings</h1>
+    <div class="settings-card">
+      <label class="theme-field">Appearance
+        <select id="theme"><option value="light">Burgundy Light</option><option value="dark">Burgundy Dark</option></select>
+      </label>
+      <label class="switch"><input id="startup" type="checkbox"> Start at Windows sign-in</label>
+      <p>Open a quick note with <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd>.</p>
+      <p>Open the command bar with <kbd>Ctrl</kbd> <kbd>K</kbd>. Swipe a note right to archive, left to trash.</p>
+    </div>
+    <h2>Backups</h2>
+    <p>Export or restore all notes and attachments in one file.</p>
+    <div class="actions"><button id="export">Export backup</button><button id="restore">Restore backup</button></div>
+  </section>
+</main>
+<footer><span id="status" role="status">Loading notes…</span></footer>
+<div id="palette" hidden><div class="cmd-box" role="dialog" aria-label="Command bar">
+  <input id="cmd" type="text" autocomplete="off" aria-label="Command bar" placeholder="Type a task (call client tomorrow) or a command">
+  <ul id="cmd-list" role="listbox"></ul>
+</div></div>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>
