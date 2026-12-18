@@ -387,7 +387,7 @@ async fn backup_export(app: AppHandle, state: State<'_, AppState>) -> Result<Bac
     let dialog_flag = state.dialog_open.clone();
     let app_clone = app.clone();
 
-    let res = tauri::async_runtime::spawn_blocking(move || {
+    let res = tauri::async_runtime::spawn_blocking(move || -> Result<BackupResult, String> {
         let picked = app_clone
             .dialog()
             .file()
@@ -401,7 +401,10 @@ async fn backup_export(app: AppHandle, state: State<'_, AppState>) -> Result<Bac
                 notes: None,
             });
         };
-        let path = fp.into_path().map_err(|e| e.to_string())?;
+        let path = fp
+            .as_path()
+            .map(|p| p.to_path_buf())
+            .ok_or_else(|| "Unsupported file path.".to_string())?;
         let hydrated = hydrate_notes_for_backup(&notes, &media);
         let payload = NotesFile {
             version: 1,
@@ -430,7 +433,7 @@ async fn backup_restore(
     let dialog_flag = state.dialog_open.clone();
     let app_clone = app.clone();
 
-    let picked_res = tauri::async_runtime::spawn_blocking(move || {
+    let picked_res = tauri::async_runtime::spawn_blocking(move || -> Result<Option<NotesFile>, String> {
         let picked = app_clone
             .dialog()
             .file()
@@ -440,10 +443,13 @@ async fn backup_restore(
         let Some(fp) = picked else {
             return Ok(None);
         };
-        let path = fp.into_path().map_err(|e| e.to_string())?;
+        let path = fp
+            .as_path()
+            .map(|p| p.to_path_buf())
+            .ok_or_else(|| "Unsupported file path.".to_string())?;
         let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        let parsed: NotesFile =
-            serde_json::from_str(&raw).map_err(|_| "This file is not a valid Daydesk backup.")?;
+        let parsed: NotesFile = serde_json::from_str(&raw)
+            .map_err(|_| "This file is not a valid Daydesk backup.".to_string())?;
         validate_notes_file(&parsed)?;
 
         let confirmed = app_clone
@@ -506,7 +512,7 @@ async fn export_png(
     let dialog_flag = state.dialog_open.clone();
     let app_clone = app.clone();
 
-    let res = tauri::async_runtime::spawn_blocking(move || {
+    let res = tauri::async_runtime::spawn_blocking(move || -> Result<bool, String> {
         let safe_name = if filename.trim().is_empty() {
             "daydesk-postcard.png".to_string()
         } else {
@@ -522,7 +528,10 @@ async fn export_png(
         let Some(fp) = picked else {
             return Ok(false);
         };
-        let path = fp.into_path().map_err(|e| e.to_string())?;
+        let path = fp
+            .as_path()
+            .map(|p| p.to_path_buf())
+            .ok_or_else(|| "Unsupported file path.".to_string())?;
         atomic_write_bytes(&path, &bytes)?;
         Ok(true)
     })
@@ -598,14 +607,6 @@ pub fn run() {
                 .expect("main window missing");
 
             let glass = win_desktop::apply_window_material(&win);
-            let mode = settings
-                .panel_mode
-                .clone()
-                .unwrap_or_else(|| "compact".to_string());
-            let (_, _, min_h) = panel_defaults(&mode);
-            let bounds = place_bounds(&win, &settings, &mode, None);
-            apply_bounds(&win, &bounds, min_h);
-
             let locked = settings.locked.unwrap_or(false);
             let wanted = Arc::new(AtomicBool::new(true));
             let quitting = Arc::new(AtomicBool::new(false));
@@ -699,6 +700,13 @@ pub fn run() {
             }
             let _tray = tray_builder.build(app)?;
 
+            let mode = settings
+                .panel_mode
+                .clone()
+                .unwrap_or_else(|| "compact".to_string());
+            let (_, _, min_h) = panel_defaults(&mode);
+            let bounds = place_bounds(&win, &settings, &mode, None);
+
             app.manage(AppState {
                 data_dir,
                 notes: Mutex::new(notes),
@@ -708,12 +716,17 @@ pub fn run() {
                 wanted: wanted.clone(),
                 quitting: quitting.clone(),
                 dialog_open: dialog_open.clone(),
-                resizing_panel: AtomicBool::new(false),
+                resizing_panel: AtomicBool::new(true),
                 bounds_gen: Arc::new(AtomicU64::new(0)),
                 update_state: update_state.clone(),
                 update_menu_item: Mutex::new(Some(update_item)),
                 lock_menu_item: Mutex::new(Some(lock_item)),
             });
+
+            apply_bounds(&win, &bounds, min_h);
+            app.state::<AppState>()
+                .resizing_panel
+                .store(false, Ordering::SeqCst);
 
             win_desktop::install_desktop_hook(handle.clone(), wanted, quitting, dialog_open);
             win_desktop::show_inactive(&win);
@@ -739,7 +752,9 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             let app = window.app_handle();
-            let state = app.state::<AppState>();
+            let Some(state) = app.try_state::<AppState>() else {
+                return;
+            };
             match event {
                 WindowEvent::CloseRequested { api, .. } => {
                     if !state.quitting.load(Ordering::Relaxed) {

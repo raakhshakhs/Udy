@@ -42,7 +42,16 @@ jobs:
           Write-Host "Building Daydesk Notes v$ver"
 
       - name: Build Rust release binary
-        run: cargo build --release --manifest-path src-tauri/Cargo.toml
+        shell: pwsh
+        run: |
+          cargo build --release --manifest-path src-tauri/Cargo.toml *> build.log
+          $rc = $LASTEXITCODE
+          Get-Content build.log
+          if ($rc -ne 0) {
+            $tail = (Get-Content build.log -Tail 80) -join "`n"
+            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Rust build error`n``````text`n$tail`n``````"
+            exit $rc
+          }
 
       - name: Build NSIS installer and latest.yml
         shell: pwsh
