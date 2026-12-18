@@ -15,9 +15,8 @@ mod imp {
     use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HWND};
     use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
     use windows_sys::Win32::System::Registry::{
-        RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW,
-        RegSetValueExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE,
-        REG_OPTION_NON_VOLATILE, REG_SZ,
+        RegCloseKey, RegCreateKeyW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW,
+        RegSetValueExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ,
     };
     use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -141,19 +140,7 @@ mod imp {
                 .encode_utf16()
                 .collect();
             let mut hkey: HKEY = ptr::null_mut();
-            let mut disp: u32 = 0;
-            if RegCreateKeyExW(
-                HKEY_CURRENT_USER,
-                subkey.as_ptr(),
-                0,
-                ptr::null_mut(),
-                REG_OPTION_NON_VOLATILE,
-                KEY_WRITE,
-                ptr::null_mut(),
-                &mut hkey,
-                &mut disp,
-            ) != ERROR_SUCCESS
-            {
+            if RegCreateKeyW(HKEY_CURRENT_USER, subkey.as_ptr(), &mut hkey) != ERROR_SUCCESS {
                 return;
             }
             // Clean up legacy Electron login-item value if upgrading from v1.4.1
