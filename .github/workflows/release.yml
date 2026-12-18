@@ -48,8 +48,13 @@ jobs:
           $rc = $LASTEXITCODE
           Get-Content build.log
           if ($rc -ne 0) {
-            $tail = (Get-Content build.log -Tail 80) -join "`n"
-            Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "### Rust build error`n``````text`n$tail`n``````"
+            $errs = Get-Content build.log | Select-String -Pattern 'error(\[.*\])?:|panicked at|failed to|cannot find|mismatched types' -Context 0,3
+            if ($errs) {
+              $msg = ($errs | ForEach-Object { $_.ToString() }) -join "%0A"
+              Write-Host "::error::$msg"
+            }
+            $tail = (Get-Content build.log -Tail 35) -join "%0A"
+            Write-Host "::error::$tail"
             exit $rc
           }
 

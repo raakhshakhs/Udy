@@ -401,10 +401,10 @@ async fn backup_export(app: AppHandle, state: State<'_, AppState>) -> Result<Bac
                 notes: None,
             });
         };
-        let path = fp
-            .as_path()
-            .map(|p| p.to_path_buf())
-            .ok_or_else(|| "Unsupported file path.".to_string())?;
+        let path = match fp {
+            tauri_plugin_dialog::FilePath::Path(p) => p,
+            _ => return Err("Unsupported file path.".to_string()),
+        };
         let hydrated = hydrate_notes_for_backup(&notes, &media);
         let payload = NotesFile {
             version: 1,
@@ -443,10 +443,10 @@ async fn backup_restore(
         let Some(fp) = picked else {
             return Ok(None);
         };
-        let path = fp
-            .as_path()
-            .map(|p| p.to_path_buf())
-            .ok_or_else(|| "Unsupported file path.".to_string())?;
+        let path = match fp {
+            tauri_plugin_dialog::FilePath::Path(p) => p,
+            _ => return Err("Unsupported file path.".to_string()),
+        };
         let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let parsed: NotesFile = serde_json::from_str(&raw)
             .map_err(|_| "This file is not a valid Daydesk backup.".to_string())?;
@@ -528,10 +528,10 @@ async fn export_png(
         let Some(fp) = picked else {
             return Ok(false);
         };
-        let path = fp
-            .as_path()
-            .map(|p| p.to_path_buf())
-            .ok_or_else(|| "Unsupported file path.".to_string())?;
+        let path = match fp {
+            tauri_plugin_dialog::FilePath::Path(p) => p,
+            _ => return Err("Unsupported file path.".to_string()),
+        };
         atomic_write_bytes(&path, &bytes)?;
         Ok(true)
     })
