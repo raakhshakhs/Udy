@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en" data-theme="circadian" data-tod="daylight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Daydesk Notes</title>
+<link rel="stylesheet" href="style.css">
+<script src="model.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body data-panel="compact" data-layout="stream">
+<div class="grain-layer" aria-hidden="true"></div>
+<header class="bar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <img src="icon.png" alt="" data-tauri-drag-region>
+    <span data-tauri-drag-region>Daydesk</span>
+    <span class="ver-pill" id="ver-pill" data-tauri-drag-region>v2</span>
+  </div>
+  <div class="window-actions">
+    <button id="cmdk" class="icon" type="button" aria-label="Command bar (Ctrl+K)" title="Command bar (Ctrl+K)">⌘</button>
+    <button id="layout-toggle" class="icon" type="button" aria-label="Toggle Pinboard layout" title="Toggle Stream / Pinboard" hidden>◫</button>
+    <button id="lock-pos" class="icon" type="button" aria-label="Lock widget position" title="Lock widget position" aria-pressed="false">⌖</button>
+    <button id="panel-size" class="icon" type="button" aria-label="Cycle panel size (Peek / Compact / Expanded)" title="Cycle panel size">↗</button>
+    <button id="settings" class="icon" type="button" aria-label="Settings" title="Settings">⚙&#xfe0e;</button>
+    <button id="minimize-btn" class="icon" type="button" aria-label="Minimize to tray" title="Minimize to tray">—</button>
+  </div>
+</header>
+
+<main>
+  <section id="home">
+    <div class="intro" id="hero-card">
+      <svg class="solar-arc" viewBox="0 0 280 54" aria-hidden="true">
+        <defs>
+          <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="rgba(255,255,255,0.18)"/>
+            <stop offset="50%" stop-color="rgba(255,220,230,0.65)"/>
+            <stop offset="100%" stop-color="rgba(255,255,255,0.15)"/>
+          </linearGradient>
+        </defs>
+        <path d="M 14 48 Q 140 -6 266 48" fill="none" stroke="url(#arcGrad)" stroke-width="1.5" stroke-dasharray="3 4"/>
+        <circle id="solar-orb" cx="140" cy="21" r="4.5" fill="#fff3f6"/>
+        <circle id="solar-halo" cx="140" cy="21" r="10" fill="rgba(255,235,240,0.24)"/>
+      </svg>
+      <div class="hero-top">
+        <div>
+          <div id="date"></div>
+          <h1 id="heading">Today</h1>
+        </div>
+        <div class="ring-wrap" id="progress-ring-wrap" aria-hidden="true">
+          <svg class="progress-ring" viewBox="0 0 44 44">
+            <circle class="ring-track" cx="22" cy="22" r="17"/>
+            <circle class="ring-fill" id="ring-fill" cx="22" cy="22" r="17"/>
+          </svg>
+          <span class="ring-pct" id="ring-pct">0%</span>
+        </div>
+      </div>
+      <div class="hero-foot">
+        <div id="summary"></div>
+        <span class="done-stamp" id="done-stamp" hidden>✦ All clear</span>
+      </div>
+    </div>
+
+    <div class="smart-capture-wrap">
+      <form id="quick-form" class="smart-capture" autocomplete="off">
+        <span class="spark" aria-hidden="true">✦</span>
+        <input id="quick-input" type="text" placeholder="Capture fast: call Alex fri #work !high" aria-label="Quick capture task">
+        <button class="quick-submit" type="submit" aria-label="Add task" title="Add task (Enter)">↵</button>
+      </form>
+      <div id="peek-next" class="peek-next" hidden></div>
+    </div>
+
+    <div class="home-body">
+      <nav id="nav" aria-label="Note views"></nav>
+
+      <label class="search">
+        <span aria-hidden="true">⌕</span>
+        <input id="search" type="search" placeholder="Search notes, #tags, or tasks…" aria-label="Search this view">
+      </label>
+
+      <div id="rollover-banner" class="rollover-banner" hidden></div>
+
+      <section class="capture" aria-label="Create a note">
+        <h2>Studio capture</h2>
+        <div id="types"></div>
+      </section>
+
+      <section aria-labelledby="collection">
+        <div class="collection-head">
+          <h2 class="collection" id="collection">Your notes</h2>
+          <span id="layout-badge" class="layout-badge" hidden>Pinboard</span>
+        </div>
+        <div id="cards"></div>
+      </section>
+    </div>
+  </section>
+
+  <section id="editor" hidden></section>
+
+  <section id="preferences" hidden>
+    <button class="back" type="button" data-home>← Back to notes</button>
+    <h1>Atelier Settings</h1>
+    <div class="settings-card">
+      <label class="theme-field">Studio theme
+        <select id="theme">
+          <option value="circadian">Circadian Atelier (Time-reactive)</option>
+          <option value="burgundy-light">Crimson Parchment</option>
+          <option value="velvet-dark">Velvet Nocturne</option>
+          <option value="botanical">Botanical Blueprint</option>
+        </select>
+      </label>
+      <label class="theme-field">Expanded view layout
+        <select id="layout-mode">
+          <option value="stream">Clean Stream</option>
+          <option value="pinboard">Desk Pinboard (Collage)</option>
+        </select>
+      </label>
+      <label class="switch"><input id="startup" type="checkbox"> Start at Windows sign-in</label>
+      <label class="switch"><input id="lock-pref" type="checkbox"> Lock widget position</label>
+      <div class="shortcut-tips">
+        <p><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> Quick note anywhere</p>
+        <p><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>D</kbd> Show / hide Daydesk</p>
+        <p><kbd>Ctrl</kbd> <kbd>K</kbd> Command palette · Swipe cards to archive or trash</p>
+      </div>
+    </div>
+    <h2>Backups &amp; Updates</h2>
+    <p class="subcopy">Export or restore all notes, drawings, and recordings in one portable file.</p>
+    <div class="actions">
+      <button id="export" type="button">Export backup</button>
+      <button id="restore" type="button">Restore backup</button>
+      <button id="check-updates" type="button">Check updates</button>
+    </div>
+  </section>
+</main>
+
+<div id="radial-orb" class="radial-orb" aria-label="Quick studio capture">
+  <div class="radial-petals" id="radial-petals" aria-hidden="true"></div>
+  <button id="orb-trigger" class="orb-btn" type="button" aria-expanded="false" aria-label="Quick capture menu" title="Quick capture studio (+)">+</button>
+</div>
+
+<footer>
+  <span id="status" role="status">Loading notes…</span>
+  <span id="runtime-badge" class="runtime-badge">Rust · Instant</span>
+</footer>
+
+<div id="palette" hidden>
+  <div class="cmd-box" role="dialog" aria-label="Command bar">
+    <input id="cmd" type="text" autocomplete="off" aria-label="Command bar" placeholder="Type a task (call client fri #work !high) or a command…">
+    <ul id="cmd-list" role="listbox"></ul>
+  </div>
+</div>
+
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

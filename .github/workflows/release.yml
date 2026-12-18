@@ -1,23 +1,101 @@
 name: Release
+
 on:
   push:
+    branches: [main]
     tags: ['v*']
+
 permissions:
   contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          node-version: 22
-      - name: Tag must match package.json version
-        shell: bash
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Read and validate version
+        id: meta
+        shell: pwsh
         run: |
-          v=$(node -p "require('./package.json').version")
-          [ "refs/tags/v$v" = "$GITHUB_REF" ] || { echo "Tag $GITHUB_REF does not match package.json version $v"; exit 1; }
-      - run: npm install
-      - run: npx electron-builder --win --publish always
+          $toml = Get-Content -LiteralPath src-tauri/Cargo.toml -Raw
+          if ($toml -match '(?m)^version\s*=\s*"([^"]+)"') {
+            $ver = $Matches[1]
+          } else {
+            throw "Could not parse version from src-tauri/Cargo.toml"
+          }
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $tagVer = $env:GITHUB_REF_NAME.TrimStart('v')
+            if ($tagVer -ne $ver) {
+              throw "Tag $($env:GITHUB_REF_NAME) does not match Cargo.toml version $ver"
+            }
+          }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Building Daydesk Notes v$ver"
+
+      - name: Build Rust release binary
+        run: cargo build --release --manifest-path src-tauri/Cargo.toml
+
+      - name: Build NSIS installer and latest.yml
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            if (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') {
+              $env:Path = "C:\Program Files (x86)\NSIS;$env:Path"
+            } else {
+              choco install nsis -y
+              $env:Path = "C:\Program Files (x86)\NSIS;$env:Path"
+            }
+          }
+          makensis "/DVERSION=$ver" installer/installer.nsi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $exeName = "Daydesk-Notes-Setup-$ver-x64.exe"
+          $exePath = Join-Path "installer" $exeName
+          if (-not (Test-Path $exePath)) { throw "Installer not created: $exePath" }
+
+          $bytes = [System.IO.File]::ReadAllBytes($exePath)
+          $sha = [System.Security.Cryptography.SHA512]::Create()
+          $hashB64 = [Convert]::ToBase64String($sha.ComputeHash($bytes))
+          $size = $bytes.Length
+          $isoDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+
+          $yml = @(
+            "version: $ver"
+            "files:"
+            "  - url: $exeName"
+            "    sha512: $hashB64"
+            "    size: $size"
+            "path: $exeName"
+            "sha512: $hashB64"
+            "releaseDate: '$isoDate'"
+          ) -join "`n"
+          [System.IO.File]::WriteAllText("installer/latest.yml", "$yml`n", (New-Object System.Text.UTF8Encoding($false)))
+          Get-ChildItem installer/ | Select-Object Name, Length
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $tag = "v$ver"
+          $exe = "installer/Daydesk-Notes-Setup-$ver-x64.exe"
+          gh release view "$tag" 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "$tag" "$exe" "installer/latest.yml" --clobber
+          } else {
+            gh release create "$tag" "$exe" "installer/latest.yml" `
+              --title "Daydesk Notes $tag" `
+              --notes "Lightweight Rust + WebView2 build with Atelier themes, live animations, calligraphic canvas, studio tape recorder, focus timers, and pinboard collage mode." `
+              --latest
+          }
