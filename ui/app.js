@@ -21,16 +21,16 @@ const api = {
       : Promise.resolve({
           notes: [],
           storageError: '',
-          glass: false,
+          glass: true,
           startup: true,
           panelMode: 'compact',
           locked: false,
           layoutMode: 'stream',
-          theme: localStorage.getItem('appearance') || 'circadian',
+          theme: localStorage.getItem('appearance') || 'liquid-glass',
           accent: localStorage.getItem('accent') || 'default',
           fontStyle: localStorage.getItem('fontStyle') || 'editorial',
           edgeDock: false,
-          version: '2.1.0'
+          version: '2.2.0'
         }),
   save: data => (tauriInvoke ? tauriInvoke('save_notes', { payload: data }) : Promise.resolve(data.notes)),
   saveMedia: (noteId, slot, ext, dataUrlStr) =>
@@ -104,7 +104,7 @@ let layoutMode = 'stream';
 let locked = false;
 let edgeDock = false;
 let ribbonCollapseTimer;
-let activeTheme = 'circadian';
+let activeTheme = 'liquid-glass';
 let activeAccent = 'default';
 let activeFont = 'editorial';
 let zenNoteId = null;
@@ -258,7 +258,7 @@ $('#ambient-vol').oninput = e => {
 };
 document.addEventListener('click', e => {
   const pop = $('#ambient-pop');
-  if (!pop.hidden && !pop.contains(e.target) && e.target !== $('#ambient-btn')) {
+  if (!pop.hidden && !pop.contains(e.target) && !$('#ambient-btn').contains(e.target)) {
     pop.hidden = true;
   }
 });
@@ -1779,6 +1779,7 @@ document.addEventListener('click', e => { if (!orb.contains(e.target)) closeOrb(
 
 // ===== Visual Theme Swatches, Accent Dots & Typography Studio =====
 const themeCatalog = [
+  ['liquid-glass', 'Liquid Glass', 'linear-gradient(135deg,#4ac8ff,#1b467a)', '#223046', '#8ae4ff'],
   ['circadian', 'Circadian Sky', 'linear-gradient(135deg,#8f2144,#360c1b)', '#fbf7f5', '#740b27'],
   ['burgundy-light', 'Crimson Paper', 'linear-gradient(135deg,#740b27,#2b0210)', '#ffffff', '#740b27'],
   ['velvet-dark', 'Velvet Gold', 'linear-gradient(135deg,#7f1234,#1e0310)', '#22121c', '#e6ba74'],
@@ -1804,7 +1805,7 @@ const fontCatalog = [
 ];
 
 function applyStudioPrefs(themeId, accentId, fontId, persist = true) {
-  activeTheme = themeId || 'circadian';
+  activeTheme = themeId || 'liquid-glass';
   activeAccent = accentId || 'default';
   activeFont = fontId || 'editorial';
   document.documentElement.dataset.theme = activeTheme;
@@ -1832,7 +1833,7 @@ for (const [id, name, heroGrad, bg, dot] of themeCatalog) {
   dotEl.style.background = dot;
   bar.append(dotEl);
   const lbl = element('span', name, 'swatch-name');
-  lbl.style.color = id === 'velvet-dark' || id === 'neon-glass' ? '#fff' : '#1b1116';
+  lbl.style.color = id === 'liquid-glass' || id === 'velvet-dark' || id === 'neon-glass' ? '#fff' : '#1b1116';
   sw.append(bar, lbl);
   $('#theme-grid').append(sw);
 }
@@ -1877,8 +1878,9 @@ const commands = [
   ['Panel: Compact widget', () => applyPanelMode('compact')],
   ['Panel: Expanded studio', () => applyPanelMode('expanded')],
   ['Toggle Pinboard / Stream layout', () => $('#layout-toggle').click()],
-  ['Toggle Screen-edge Ribbon mode', () => $('#ribbon-btn').click()],
-  ['Lock / unlock position', () => $('#lock-pos').click()],
+  ['Toggle Screen-edge Ribbon mode', () => $('#ribbon-pref').click()],
+  ['Lock / unlock position', () => $('#lock-pref').click()],
+  ['Theme: Liquid Glass', () => applyStudioPrefs('liquid-glass', activeAccent, activeFont)],
   ['Theme: Circadian Sky', () => applyStudioPrefs('circadian', activeAccent, activeFont)],
   ['Theme: Velvet Gold', () => applyStudioPrefs('velvet-dark', activeAccent, activeFont)],
   ['Theme: Warm Kraft Paper', () => applyStudioPrefs('kraft', activeAccent, activeFont)],
@@ -1976,21 +1978,32 @@ $('#settings').onclick = () => { if (!loading && !recording && !busy) { closeOrb
 $('[data-home]').onclick = homeView;
 $('#minimize-btn').onclick = () => api.minimize();
 
+const typeIcons = [
+  '<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>',
+  '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m9 12 2 2 4-4"/></svg>',
+  '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  '<svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>'
+];
 for (const [index, type] of types.entries()) {
   const capture = button('', () => create(type));
-  const glyph = element('b', ['≡', '✓', '✎', '◉'][index]);
+  const glyph = element('b');
   glyph.setAttribute('aria-hidden', 'true');
+  glyph.innerHTML = typeIcons[index];
   capture.append(glyph, document.createTextNode(type));
   $('#types').append(capture);
 }
 
 const panelSize = $('#panel-size');
+const panelIcons = {
+  peek: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>',
+  compact: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>',
+  expanded: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7"/></svg>'
+};
 function displayPanel(mode) {
   panelMode = mode;
   document.body.dataset.panel = mode;
-  const glyphs = { peek: '⤢', compact: '↗', expanded: '↙' };
   const labels = { peek: 'Compact mode', compact: 'Expand studio', expanded: 'Peek strip' };
-  panelSize.textContent = glyphs[mode] || '↗';
+  panelSize.innerHTML = panelIcons[mode] || panelIcons.compact;
   panelSize.title = 'Switch to ' + (labels[mode] || 'next size');
   panelSize.setAttribute('aria-label', panelSize.title);
   $('#layout-toggle').hidden = mode !== 'expanded';
@@ -2015,8 +2028,10 @@ function displayLock(next) {
   locked = Boolean(next);
   document.body.dataset.locked = String(locked);
   const btn = $('#lock-pos');
-  btn.setAttribute('aria-pressed', String(locked));
-  btn.title = locked ? 'Unlock widget position' : 'Lock widget position';
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(locked));
+    btn.title = locked ? 'Unlock widget position' : 'Lock widget position';
+  }
   $('#lock-pref').checked = locked;
   for (const el of document.querySelectorAll('.bar, .brand, .brand > *')) {
     if (locked) el.removeAttribute('data-tauri-drag-region');
@@ -2024,10 +2039,12 @@ function displayLock(next) {
   }
 }
 
-$('#lock-pos').onclick = async () => {
-  try { displayLock(await api.setLocked(!locked)); status(locked ? 'Widget position locked' : 'Widget unlocked'); }
-  catch (error) { status(error?.message || String(error), true); }
-};
+if ($('#lock-pos')) {
+  $('#lock-pos').onclick = async () => {
+    try { displayLock(await api.setLocked(!locked)); status(locked ? 'Widget position locked' : 'Widget unlocked'); }
+    catch (error) { status(error?.message || String(error), true); }
+  };
+}
 $('#lock-pref').onchange = async e => {
   try { displayLock(await api.setLocked(e.target.checked)); }
   catch (error) { e.target.checked = locked; status(error?.message || String(error), true); }
@@ -2036,7 +2053,7 @@ $('#lock-pref').onchange = async e => {
 // ===== Screen-Edge Ribbon Hover Behavior =====
 function displayEdgeDock(enabled) {
   edgeDock = Boolean(enabled);
-  $('#ribbon-btn').setAttribute('aria-pressed', String(edgeDock));
+  $('#ribbon-btn')?.setAttribute('aria-pressed', String(edgeDock));
   $('#ribbon-pref').checked = edgeDock;
   if (!edgeDock) {
     document.body.dataset.ribbon = 'open';
@@ -2044,12 +2061,14 @@ function displayEdgeDock(enabled) {
   }
 }
 
-$('#ribbon-btn').onclick = async () => {
-  try {
-    displayEdgeDock(await api.setEdgeDock(!edgeDock));
-    status(edgeDock ? 'Screen-edge ribbon enabled' : 'Screen-edge ribbon off');
-  } catch (err) { status(err?.message || String(err), true); }
-};
+if ($('#ribbon-btn')) {
+  $('#ribbon-btn').onclick = async () => {
+    try {
+      displayEdgeDock(await api.setEdgeDock(!edgeDock));
+      status(edgeDock ? 'Screen-edge ribbon enabled' : 'Screen-edge ribbon off');
+    } catch (err) { status(err?.message || String(err), true); }
+  };
+}
 $('#ribbon-pref').onchange = async e => {
   try { displayEdgeDock(await api.setEdgeDock(e.target.checked)); }
   catch (err) { e.target.checked = edgeDock; status(err?.message || String(err), true); }
@@ -2153,9 +2172,9 @@ api
   .then(data => {
     notes = data.notes || [];
     if (data.glass) document.documentElement.dataset.glass = 'true';
-    $('#ver-pill').textContent = 'v' + (data.version || '2.1.0');
+    $('#ver-pill').textContent = 'v' + (data.version || '2.2.0');
     applyStudioPrefs(
-      data.theme || localStorage.getItem('appearance') || 'circadian',
+      data.theme || localStorage.getItem('appearance') || 'liquid-glass',
       data.accent || localStorage.getItem('accent') || 'default',
       data.fontStyle || localStorage.getItem('fontStyle') || 'editorial',
       false

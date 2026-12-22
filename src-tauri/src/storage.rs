@@ -76,6 +76,7 @@ pub struct Settings {
     pub accent: Option<String>,
     pub font_style: Option<String>,
     pub edge_dock: Option<bool>,
+    pub ui_version: Option<u32>,
 }
 
 pub fn user_data_dir(app: &AppHandle) -> PathBuf {

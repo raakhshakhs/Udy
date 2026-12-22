@@ -82,9 +82,9 @@ struct UiPrefsPayload {
 
 fn panel_defaults(mode: &str) -> (f64, f64, f64) {
     match mode {
-        "peek" => (360.0, 122.0, 108.0),
+        "peek" => (368.0, 126.0, 108.0),
         "expanded" => (540.0, 760.0, 420.0),
-        _ => (360.0, 520.0, 370.0),
+        _ => (368.0, 540.0, 370.0),
     }
 }
 
@@ -347,7 +347,7 @@ fn load_state(state: State<'_, AppState>) -> LoadPayload {
             .unwrap_or_else(|| "stream".to_string()),
         theme: settings
             .theme
-            .unwrap_or_else(|| "circadian".to_string()),
+            .unwrap_or_else(|| "liquid-glass".to_string()),
         accent: settings
             .accent
             .unwrap_or_else(|| "default".to_string()),
@@ -731,7 +731,12 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             let data_dir = user_data_dir(&handle);
-            let settings = read_settings(&data_dir);
+            let mut settings = read_settings(&data_dir);
+            if settings.ui_version.unwrap_or(0) < 2 {
+                settings.theme = Some("liquid-glass".to_string());
+                settings.ui_version = Some(2);
+                let _ = write_settings(&data_dir, &settings);
+            }
             let (notes, storage_error) = load_notes_at_boot(&data_dir);
 
             win_desktop::set_startup(settings.startup.unwrap_or(true));

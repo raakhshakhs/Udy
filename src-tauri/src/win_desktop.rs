@@ -10,7 +10,7 @@ mod imp {
     use std::ptr;
     use std::sync::OnceLock;
     use std::time::Duration;
-    use tauri::window::{Effect, EffectsBuilder};
+    use tauri::window::{Color, Effect, EffectsBuilder};
     use tauri::Manager;
     use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HWND};
     use windows_sys::Win32::Graphics::Dwm::DwmSetWindowAttribute;
@@ -137,10 +137,23 @@ mod imp {
                     &round as *const i32 as *const c_void,
                     std::mem::size_of::<i32>() as u32,
                 );
+                // DWMWA_BORDER_COLOR = 34, DWMWA_COLOR_NONE = 0xFFFFFFFE (removes Windows 11 1px outline)
+                let no_border: u32 = 0xFFFF_FFFE;
+                DwmSetWindowAttribute(
+                    hwnd,
+                    34,
+                    &no_border as *const u32 as *const c_void,
+                    std::mem::size_of::<u32>() as u32,
+                );
             }
         }
         if windows_build_number() >= 22621 {
-            let _ = window.set_effects(EffectsBuilder::new().effect(Effect::Acrylic).build());
+            let _ = window.set_effects(
+                EffectsBuilder::new()
+                    .effect(Effect::Acrylic)
+                    .color(Color(18, 26, 38, 28))
+                    .build(),
+            );
             true
         } else {
             false

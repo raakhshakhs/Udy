@@ -112,7 +112,7 @@ jobs:
           } else {
             gh release create "$tag" "$exe" "installer/latest.yml" `
               --title "Daydesk Notes $tag" `
-              --notes "Daydesk Notes v${ver} — Lightweight Rust + WebView2 Atelier Studio with 7 visual themes, living sky banner, 3D card tilt, washi tape & stickers, ink sparkles, cassette reels, offline focus sounds, Zen Spotlight, 7-day habit pearls, and screen-edge ribbon mode." `
+              --notes "Daydesk Notes v${ver} — Apple Liquid Glass overhaul (v2.2.0) with multi-layered specular frosted glass rims, luminous high-contrast typography, unified Liquid Glass capture dock, chromatic active tab lens, 8 themes, living sky banner, 3D card tilt, washi tape & stickers, ink sparkles, cassette reels, offline focus sounds, Zen Spotlight, 7-day habit pearls, and screen-edge ribbon mode." `
               --latest
           }
           if ($LASTEXITCODE -ne 0) {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="circadian" data-tod="daylight" data-accent="default" data-font="editorial">
+<html lang="en" data-theme="liquid-glass" data-tod="daylight" data-accent="default" data-font="editorial">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,17 +21,24 @@
   <div class="brand" data-tauri-drag-region>
     <img src="icon.png" alt="" data-tauri-drag-region>
     <span data-tauri-drag-region>Daydesk</span>
-    <span class="ver-pill" id="ver-pill" data-tauri-drag-region>v2.1</span>
+    <span class="ver-pill" id="ver-pill" data-tauri-drag-region>v2.2.0</span>
   </div>
   <div class="window-actions">
-    <button id="ambient-btn" class="icon vinyl-icon" type="button" aria-label="Ambient focus sounds" title="Cozy focus sounds" aria-pressed="false">♫</button>
-    <button id="cmdk" class="icon" type="button" aria-label="Command bar (Ctrl+K)" title="Command bar (Ctrl+K)">⌘</button>
-    <button id="layout-toggle" class="icon" type="button" aria-label="Toggle Pinboard layout" title="Toggle Stream / Pinboard" hidden>◫</button>
-    <button id="ribbon-btn" class="icon" type="button" aria-label="Toggle screen-edge ribbon mode" title="Screen-edge ribbon mode" aria-pressed="false">⇥</button>
-    <button id="lock-pos" class="icon" type="button" aria-label="Lock widget position" title="Lock widget position" aria-pressed="false">⌖</button>
-    <button id="panel-size" class="icon" type="button" aria-label="Cycle panel size (Peek / Compact / Expanded)" title="Cycle panel size">↗</button>
-    <button id="settings" class="icon" type="button" aria-label="Settings" title="Settings">⚙&#xfe0e;</button>
-    <button id="minimize-btn" class="icon" type="button" aria-label="Minimize to tray" title="Minimize to tray">—</button>
+    <button id="ambient-btn" class="icon vinyl-icon" type="button" aria-label="Ambient focus sounds" title="Cozy focus sounds" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
+    </button>
+    <button id="cmdk" class="icon" type="button" aria-label="Command bar (Ctrl+K)" title="Command bar (Ctrl+K)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>
+    </button>
+    <button id="panel-size" class="icon" type="button" aria-label="Cycle panel size (Peek / Compact / Expanded)" title="Cycle panel size">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+    </button>
+    <button id="settings" class="icon" type="button" aria-label="Settings" title="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+    <button id="minimize-btn" class="icon" type="button" aria-label="Minimize to tray" title="Minimize to tray">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+    </button>
   </div>
 </header>
 
@@ -98,7 +105,9 @@
       <form id="quick-form" class="smart-capture" autocomplete="off">
         <span class="spark" aria-hidden="true">✦</span>
         <input id="quick-input" type="text" placeholder="Capture fast: call Alex fri #work !high" aria-label="Quick capture task">
-        <button class="quick-submit" type="submit" aria-label="Add task" title="Add task (Enter)">↵</button>
+        <button class="quick-submit" type="submit" aria-label="Add task" title="Add task (Enter)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+        </button>
       </form>
       <div id="peek-next" class="peek-next" hidden></div>
     </div>
@@ -107,7 +116,9 @@
       <nav id="nav" aria-label="Note views"></nav>
 
       <label class="search">
-        <span aria-hidden="true">⌕</span>
+        <span class="search-glyph" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </span>
         <input id="search" type="search" placeholder="Search notes, #tags, stickers, or tasks…" aria-label="Search this view">
       </label>
 
@@ -121,7 +132,12 @@
       <section aria-labelledby="collection">
         <div class="collection-head">
           <h2 class="collection" id="collection">Your notes</h2>
-          <span id="layout-badge" class="layout-badge" hidden>Pinboard</span>
+          <div class="collection-tools">
+            <span id="layout-badge" class="layout-badge" hidden>Pinboard</span>
+            <button id="layout-toggle" class="icon icon-sm" type="button" aria-label="Toggle Pinboard layout" title="Toggle Stream / Pinboard" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>
+            </button>
+          </div>
         </div>
         <div id="cards"></div>
       </section>
