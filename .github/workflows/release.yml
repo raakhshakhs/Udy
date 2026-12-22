@@ -98,18 +98,24 @@ jobs:
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ver = "${{ steps.meta.outputs.version }}"
           $tag = "v$ver"
           $exe = "installer/Daydesk-Notes-Setup-$ver-x64.exe"
+          $ErrorActionPreference = 'Continue'
           gh release view "$tag" 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload "$tag" "$exe" "installer/latest.yml" --clobber
           } else {
             gh release create "$tag" "$exe" "installer/latest.yml" `
               --title "Daydesk Notes $tag" `
-              --notes "v$ver: Lightweight Rust + WebView2 Atelier Studio with 7 visual themes, living sky banner, 3D card tilt, washi tape & stickers, ink sparkles, cassette reels, offline focus sounds, Zen Spotlight, 7-day habit pearls, and screen-edge ribbon mode." `
+              --notes "Daydesk Notes v${ver} — Lightweight Rust + WebView2 Atelier Studio with 7 visual themes, living sky banner, 3D card tilt, washi tape & stickers, ink sparkles, cassette reels, offline focus sounds, Zen Spotlight, 7-day habit pearls, and screen-edge ribbon mode." `
               --latest
+          }
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::gh release failed with exit code $LASTEXITCODE"
+            exit $LASTEXITCODE
           }
