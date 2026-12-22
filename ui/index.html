@@ -20,8 +20,8 @@
 <header class="bar" data-tauri-drag-region>
   <div class="brand" data-tauri-drag-region>
     <img src="icon.png" alt="" data-tauri-drag-region>
-    <span data-tauri-drag-region>Daydesk</span>
-    <span class="ver-pill" id="ver-pill" data-tauri-drag-region>v2.2.0</span>
+    <span class="brand-name" data-tauri-drag-region>Daydesk</span>
+    <span class="bar-clock" id="bar-clock" data-tauri-drag-region title="Local time">--:--</span>
   </div>
   <div class="window-actions">
     <button id="ambient-btn" class="icon vinyl-icon" type="button" aria-label="Ambient focus sounds" title="Cozy focus sounds" aria-pressed="false">
@@ -83,16 +83,24 @@
       </svg>
 
       <div class="hero-top">
-        <div>
+        <div class="hero-copy">
           <div id="date"></div>
           <h1 id="heading">Today</h1>
         </div>
-        <div class="ring-wrap" id="progress-ring-wrap" aria-hidden="true">
-          <svg class="progress-ring" viewBox="0 0 44 44">
-            <circle class="ring-track" cx="22" cy="22" r="17"/>
-            <circle class="ring-fill" id="ring-fill" cx="22" cy="22" r="17"/>
-          </svg>
-          <span class="ring-pct" id="ring-pct">0%</span>
+        <div class="hero-right">
+          <div class="hero-clock" id="hero-clock" aria-label="Current local time">
+            <div class="clock-main">
+              <span class="clock-hm" id="clock-hm">--:--</span><span class="clock-sec" id="clock-sec">00</span>
+            </div>
+            <div class="clock-ampm" id="clock-ampm">--</div>
+          </div>
+          <div class="ring-wrap" id="progress-ring-wrap" aria-hidden="true">
+            <svg class="progress-ring" viewBox="0 0 44 44">
+              <circle class="ring-track" cx="22" cy="22" r="17"/>
+              <circle class="ring-fill" id="ring-fill" cx="22" cy="22" r="17"/>
+            </svg>
+            <span class="ring-pct" id="ring-pct">0%</span>
+          </div>
         </div>
       </div>
       <div class="hero-foot">
@@ -209,12 +217,17 @@
 
 <div id="radial-orb" class="radial-orb" aria-label="Quick studio capture">
   <div class="radial-petals" id="radial-petals" aria-hidden="true"></div>
-  <button id="orb-trigger" class="orb-btn" type="button" aria-expanded="false" aria-label="Quick capture menu" title="Quick capture studio (+)">+</button>
+  <button id="orb-trigger" class="orb-btn" type="button" aria-expanded="false" aria-label="Quick capture menu" title="Quick capture studio (+)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
 </div>
 
 <footer>
   <span id="status" role="status">Loading notes…</span>
-  <span id="runtime-badge" class="runtime-badge">Rust · Atelier</span>
+  <div class="footer-meta">
+    <span class="ver-pill" id="ver-pill">v2.3.0</span>
+    <span id="runtime-badge" class="runtime-badge">Liquid Glass</span>
+  </div>
 </footer>
 
 <div id="palette" hidden>

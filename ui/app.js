@@ -30,7 +30,7 @@ const api = {
           accent: localStorage.getItem('accent') || 'default',
           fontStyle: localStorage.getItem('fontStyle') || 'editorial',
           edgeDock: false,
-          version: '2.2.0'
+          version: '2.3.0'
         }),
   save: data => (tauriInvoke ? tauriInvoke('save_notes', { payload: data }) : Promise.resolve(data.notes)),
   saveMedia: (noteId, slot, ext, dataUrlStr) =>
@@ -134,6 +134,155 @@ function status(text, error = false) {
   el.classList.toggle('error', error);
 }
 
+// ===== Apple Liquid Glass Spring Slider Physics Engine & Live Clock =====
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const activeSliders = [];
+
+function createGlassSlider(container, extraClass = '') {
+  const el = element('span', '', `glass-slider ${extraClass}`.trim());
+  el.setAttribute('aria-hidden', 'true');
+  container.prepend(el);
+
+  const state = {
+    cx: 0, cy: 0, cw: 0, ch: 0,
+    tx: 0, ty: 0, tw: 0, th: 0,
+    vx: 0, vy: 0, vw: 0, vh: 0,
+    initialized: false,
+    raf: 0,
+    lastTarget: null
+  };
+
+  function paint(stretchX = 1, stretchY = 1) {
+    el.style.setProperty('--sx', state.cx.toFixed(2) + 'px');
+    el.style.setProperty('--sy', state.cy.toFixed(2) + 'px');
+    el.style.setProperty('--sw', Math.max(0, state.cw).toFixed(2) + 'px');
+    el.style.setProperty('--sh', Math.max(0, state.ch).toFixed(2) + 'px');
+    el.style.setProperty('--stretch-x', stretchX.toFixed(4));
+    el.style.setProperty('--stretch-y', stretchY.toFixed(4));
+    el.style.setProperty('--so', state.cw > 1 ? '1' : '0');
+  }
+
+  function moveTo(targetEl, immediate = false) {
+    if (!targetEl) return;
+    state.lastTarget = targetEl;
+    const tw = targetEl.offsetWidth;
+    const th = targetEl.offsetHeight;
+    if (tw <= 0 || th <= 0) return;
+
+    const tx = targetEl.offsetLeft;
+    const ty = targetEl.offsetTop;
+    state.tx = tx;
+    state.ty = ty;
+    state.tw = tw;
+    state.th = th;
+
+    if (!state.initialized || immediate || reduceMotion()) {
+      cancelAnimationFrame(state.raf);
+      state.raf = 0;
+      state.cx = tx; state.cy = ty; state.cw = tw; state.ch = th;
+      state.vx = 0; state.vy = 0; state.vw = 0; state.vh = 0;
+      state.initialized = true;
+      el.classList.remove('is-sliding');
+      paint(1, 1);
+      return;
+    }
+
+    if (state.raf) return;
+    let last = performance.now();
+    const stiffness = 340;
+    const damping = 24;
+    el.classList.add('is-sliding');
+
+    const step = now => {
+      const dt = Math.min(0.032, Math.max(0.004, (now - last) / 1000));
+      last = now;
+
+      const ax = (state.tx - state.cx) * stiffness - state.vx * damping;
+      const ay = (state.ty - state.cy) * stiffness - state.vy * damping;
+      const aw = (state.tw - state.cw) * stiffness - state.vw * damping;
+      const ah = (state.th - state.ch) * stiffness - state.vh * damping;
+
+      state.vx += ax * dt; state.cx += state.vx * dt;
+      state.vy += ay * dt; state.cy += state.vy * dt;
+      state.vw += aw * dt; state.cw += state.vw * dt;
+      state.vh += ah * dt; state.ch += state.vh * dt;
+
+      const dist =
+        Math.abs(state.tx - state.cx) +
+        Math.abs(state.ty - state.cy) +
+        Math.abs(state.tw - state.cw) +
+        Math.abs(state.th - state.ch);
+      const speed = Math.abs(state.vx) + Math.abs(state.vy) + Math.abs(state.vw) + Math.abs(state.vh);
+
+      if (dist < 0.25 && speed < 2.2) {
+        state.cx = state.tx; state.cy = state.ty; state.cw = state.tw; state.ch = state.th;
+        state.vx = 0; state.vy = 0; state.vw = 0; state.vh = 0;
+        state.raf = 0;
+        el.classList.remove('is-sliding');
+        paint(1, 1);
+        return;
+      }
+
+      const stretchX = 1 + Math.min(0.22, Math.abs(state.vx) / 1380);
+      const stretchY = 1 / Math.sqrt(stretchX);
+      paint(stretchX, stretchY);
+      state.raf = requestAnimationFrame(step);
+    };
+    state.raf = requestAnimationFrame(step);
+  }
+
+  function sync(immediate = true) {
+    if (state.lastTarget) moveTo(state.lastTarget, immediate);
+  }
+
+  const ctrl = { el, moveTo, sync };
+  activeSliders.push(ctrl);
+  return ctrl;
+}
+
+function syncAllSliders(immediate = true) {
+  for (const s of activeSliders) s.sync(immediate);
+}
+
+function updateClock() {
+  const now = new Date();
+  const h24 = now.getHours();
+  const mins = String(now.getMinutes()).padStart(2, '0');
+  const secs = String(now.getSeconds()).padStart(2, '0');
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 || 12;
+
+  if ($('#bar-clock')) $('#bar-clock').textContent = `${h12}:${mins} ${ampm}`;
+  if ($('#clock-hm')) $('#clock-hm').textContent = `${h12}:${mins}`;
+  if ($('#clock-sec')) $('#clock-sec').textContent = `:${secs}`;
+  if ($('#clock-ampm')) $('#clock-ampm').textContent = ampm;
+}
+
+let causticRaf = 0;
+document.addEventListener('pointermove', e => {
+  if (causticRaf) return;
+  causticRaf = requestAnimationFrame(() => {
+    causticRaf = 0;
+    const gx = Math.max(0, Math.min(100, (e.clientX / Math.max(1, window.innerWidth)) * 100));
+    const gy = Math.max(0, Math.min(100, (e.clientY / Math.max(1, window.innerHeight)) * 100));
+    document.documentElement.style.setProperty('--gx', gx.toFixed(1) + '%');
+    document.documentElement.style.setProperty('--gy', gy.toFixed(1) + '%');
+  });
+}, { passive: true });
+
+$('main')?.addEventListener('scroll', () => {
+  document.body.classList.toggle('is-scrolled', $('main').scrollTop > 10);
+}, { passive: true });
+
+window.addEventListener('resize', () => syncAllSliders(true));
+
+let cardSlideDir = '';
+let activeDockType = 'Text';
+let navSlider;
+let dockSlider;
+let ambientSlider;
+let fontSlider;
+
 // ===== Offline Procedural Cozy Focus Audio Engine =====
 const ambient = {
   mode: 'off',
@@ -153,11 +302,16 @@ function stopAmbient() {
   ambient.lfo = null;
 }
 
+ambientSlider = createGlassSlider($('#ambient-modes'), 'mode-slider');
 function setAmbientMode(mode) {
   ambient.mode = mode;
-  for (const b of $('#ambient-modes').children) {
-    b.setAttribute('aria-pressed', String(b.dataset.sound === mode));
+  let activeBtn = null;
+  for (const b of $('#ambient-modes').querySelectorAll('button[data-sound]')) {
+    const match = b.dataset.sound === mode;
+    b.setAttribute('aria-pressed', String(match));
+    if (match) activeBtn = b;
   }
+  ambientSlider?.moveTo(activeBtn, false);
   const btn = $('#ambient-btn');
   const active = mode !== 'off';
   btn.setAttribute('aria-pressed', String(active));
@@ -244,7 +398,12 @@ function setAmbientMode(mode) {
 
 $('#ambient-btn').onclick = e => {
   e.stopPropagation();
-  $('#ambient-pop').hidden = !$('#ambient-pop').hidden;
+  const pop = $('#ambient-pop');
+  pop.hidden = !pop.hidden;
+  if (!pop.hidden) {
+    const active = $('#ambient-modes').querySelector('button[aria-pressed="true"]');
+    requestAnimationFrame(() => ambientSlider?.moveTo(active, true));
+  }
 };
 $('#ambient-modes').onclick = e => {
   const btn = e.target.closest('button[data-sound]');
@@ -357,8 +516,15 @@ function changed(note) {
 
 function show(section) {
   for (const panel of [home, editor, preferences]) panel.hidden = panel !== section;
+  if (section === preferences) {
+    preferences.classList.remove('sliding-in');
+    void preferences.offsetWidth;
+    preferences.classList.add('sliding-in');
+  }
   $('#radial-orb').hidden = section !== home || panelMode === 'peek';
   $('main').scrollTop = 0;
+  document.body.classList.remove('is-scrolled');
+  requestAnimationFrame(() => syncAllSliders(true));
 }
 
 function homeView() {
@@ -475,6 +641,33 @@ function renderRollover(today) {
   );
 }
 
+const viewNames = ['Today', 'Notes', 'Archive', 'Trash'];
+const navEl = $('#nav');
+navSlider = createGlassSlider(navEl, 'nav-slider');
+for (const name of viewNames) {
+  const tab = button(name, () => selectView(name));
+  tab.dataset.view = name;
+  navEl.append(tab);
+}
+navEl.addEventListener('pointermove', e => {
+  if ((e.buttons & 1) === 0) return;
+  const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('#nav button[data-view]');
+  if (hit && hit.dataset.view !== view) selectView(hit.dataset.view);
+});
+
+function selectView(nextView) {
+  const prevIdx = viewNames.indexOf(view);
+  const nextIdx = viewNames.indexOf(nextView);
+  if (prevIdx !== -1 && nextIdx !== -1 && nextIdx !== prevIdx) {
+    cardSlideDir = nextIdx > prevIdx ? 'slide-next' : 'slide-prev';
+  }
+  view = nextView;
+  $('#search').value = '';
+  enter = true;
+  if (home.hidden) show(home);
+  renderHome();
+}
+
 function renderHome() {
   syncCircadian();
   const today = dateKey(new Date());
@@ -484,22 +677,27 @@ function renderHome() {
   updateHero(entries, today);
   renderRollover(today);
 
-  $('#nav').replaceChildren(
-    ...['Today', 'Notes', 'Archive', 'Trash'].map(name => {
-      const tab = button(name, () => {
-        view = name;
-        $('#search').value = '';
-        enter = true;
-        renderHome();
-      });
-      if (name === view) tab.setAttribute('aria-current', 'page');
-      return tab;
-    })
-  );
+  let activeTab = null;
+  for (const tab of navEl.querySelectorAll('button[data-view]')) {
+    const active = tab.dataset.view === view;
+    if (active) {
+      tab.setAttribute('aria-current', 'page');
+      activeTab = tab;
+    } else {
+      tab.removeAttribute('aria-current');
+    }
+  }
+  if (activeTab) navSlider?.moveTo(activeTab, false);
 
   $('#layout-badge').hidden = !(panelMode === 'expanded' && layoutMode === 'pinboard');
   const cards = $('#cards');
+  cards.classList.remove('slide-next', 'slide-prev');
   cards.replaceChildren();
+  if (cardSlideDir) {
+    void cards.offsetWidth;
+    cards.classList.add(cardSlideDir);
+    cardSlideDir = '';
+  }
   $('#collection').textContent = query.trim() ? 'Search results' : 'Your notes';
 
   if (!entries.length) {
@@ -770,6 +968,9 @@ $('#zen-complete').onclick = () => {
 
 function create(type) {
   if (loading || recording || busy) return;
+  activeDockType = type;
+  const targetDock = $('#types').querySelector(`button[data-type="${type}"]`);
+  if (targetDock) dockSlider?.moveTo(targetDock, false);
   closeOrb();
   if (view === 'Trash' || view === 'Archive') view = 'Notes';
   $('#search').value = '';
@@ -1817,7 +2018,13 @@ function applyStudioPrefs(themeId, accentId, fontId, persist = true) {
 
   for (const el of $('#theme-grid').children) el.setAttribute('aria-checked', String(el.dataset.id === activeTheme));
   for (const el of $('#accent-grid').children) el.setAttribute('aria-checked', String(el.dataset.id === activeAccent));
-  for (const el of $('#font-grid').children) el.setAttribute('aria-checked', String(el.dataset.id === activeFont));
+  let activeFontChip = null;
+  for (const el of $('#font-grid').querySelectorAll('button[data-id]')) {
+    const match = el.dataset.id === activeFont;
+    el.setAttribute('aria-checked', String(match));
+    if (match) activeFontChip = el;
+  }
+  fontSlider?.moveTo(activeFontChip, !persist);
 
   if (persist) api.setUiPrefs(layoutMode, activeTheme, activeAccent, activeFont);
 }
@@ -1848,6 +2055,7 @@ for (const [id, title, swatchColor] of accentCatalog) {
   $('#accent-grid').append(dot);
 }
 
+fontSlider = createGlassSlider($('#font-grid'), 'chip-slider');
 for (const [id, label] of fontCatalog) {
   const chip = button(label, () => applyStudioPrefs(activeTheme, activeAccent, id));
   chip.dataset.id = id;
@@ -1862,7 +2070,7 @@ const results = $('#cmd-list');
 let choices = [];
 let picked = 0;
 
-const go = name => () => { view = name; $('#search').value = ''; homeView(); };
+const go = name => () => selectView(name);
 async function applyPanelMode(mode) { if (!loading && !busy) displayPanel(await api.panelMode(mode)); }
 
 const commands = [
@@ -1984,14 +2192,27 @@ const typeIcons = [
   '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
   '<svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>'
 ];
+const typesEl = $('#types');
+dockSlider = createGlassSlider(typesEl, 'dock-slider');
 for (const [index, type] of types.entries()) {
   const capture = button('', () => create(type));
+  capture.dataset.type = type;
   const glyph = element('b');
   glyph.setAttribute('aria-hidden', 'true');
   glyph.innerHTML = typeIcons[index];
   capture.append(glyph, document.createTextNode(type));
-  $('#types').append(capture);
+  capture.addEventListener('pointerenter', () => dockSlider?.moveTo(capture, false));
+  capture.addEventListener('focusin', () => dockSlider?.moveTo(capture, false));
+  typesEl.append(capture);
 }
+typesEl.addEventListener('pointerleave', () => {
+  const rest = typesEl.querySelector(`button[data-type="${activeDockType}"]`);
+  dockSlider?.moveTo(rest, false);
+});
+requestAnimationFrame(() => {
+  dockSlider?.moveTo(typesEl.querySelector(`button[data-type="${activeDockType}"]`), true);
+  ambientSlider?.moveTo($('#ambient-modes').querySelector('button[aria-pressed="true"]'), true);
+});
 
 const panelSize = $('#panel-size');
 const panelIcons = {
@@ -2007,8 +2228,9 @@ function displayPanel(mode) {
   panelSize.title = 'Switch to ' + (labels[mode] || 'next size');
   panelSize.setAttribute('aria-label', panelSize.title);
   $('#layout-toggle').hidden = mode !== 'expanded';
-  $('#radial-orb').hidden = !home.hidden || mode === 'peek';
+  $('#radial-orb').hidden = home.hidden || mode === 'peek';
   if (!loading && !home.hidden) renderHome();
+  requestAnimationFrame(() => syncAllSliders(true));
 }
 
 panelSize.onclick = async () => {
@@ -2172,7 +2394,7 @@ api
   .then(data => {
     notes = data.notes || [];
     if (data.glass) document.documentElement.dataset.glass = 'true';
-    $('#ver-pill').textContent = 'v' + (data.version || '2.2.0');
+    $('#ver-pill').textContent = 'v' + (data.version || '2.3.0');
     applyStudioPrefs(
       data.theme || localStorage.getItem('appearance') || 'liquid-glass',
       data.accent || localStorage.getItem('accent') || 'default',
@@ -2185,15 +2407,19 @@ api
     displayPanel(data.panelMode || 'compact');
     $('#startup').checked = data.startup !== false;
     loading = false;
+    updateClock();
     renderHome();
+    requestAnimationFrame(() => syncAllSliders(true));
     status(data.storageError || 'Saved on this device', Boolean(data.storageError));
   })
   .catch(error => status(error?.message || String(error), true));
 
-// 1-second timer tick for card focus & Zen Spotlight + 30s circadian refresh
+// 1-second timer tick for live clock, card focus & Zen Spotlight + 30s circadian refresh
+updateClock();
 let tickCount = 0;
 setInterval(() => {
   tickCount++;
+  updateClock();
   let anyCompleted = false;
   let anyRunning = false;
   for (const [id, ft] of focusTimers.entries()) {
