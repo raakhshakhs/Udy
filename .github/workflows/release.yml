@@ -112,7 +112,7 @@ jobs:
           } else {
             gh release create "$tag" "$exe" "installer/latest.yml" `
               --title "Daydesk Notes $tag" `
-              --notes "Daydesk Notes v${ver} — Apple HIG Liquid Glass redesign with one-click Dark Mode toggle in the toolbar, Appearance switcher (Auto / Light / Dark) in Settings, Command Palette theme shortcuts, system-adaptive contrast (WCAG >= 4.5:1), Mac sidebar + narrow floating tab-bar size classes, and live clocks." `
+              --notes "Daydesk Notes v${ver} — SwiftUI-inspired iOS 26 Liquid Glass redesign: floating GlassEffectContainer header & dock capsules, real-time interactive pointer specular caustics, background extension optical wash beneath floating Mac sidebar & scrolling canvas, morphing Liquid Glass compose pills (glassEffectID style), Liquid Glass prominent buttons & glanceable clock widget card, Dark/Light/Auto Mode controls, and WCAG >= 4.5:1 contrast." `
               --latest
           }
           if ($LASTEXITCODE -ne 0) {

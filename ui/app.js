@@ -14,6 +14,18 @@ const {
 const tauriInvoke = window.__TAURI__?.core?.invoke;
 const tauriListen = window.__TAURI__?.event?.listen;
 
+(() => {
+  const qs = new URLSearchParams(location.search).get('scheme');
+  if (qs === 'light' || qs === 'dark') {
+    document.documentElement.dataset.theme = qs;
+  } else if (!tauriInvoke) {
+    try {
+      const saved = localStorage.getItem('daydesk.theme');
+      if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+    } catch {}
+  }
+})();
+
 const api = {
   load: () =>
     tauriInvoke
@@ -34,7 +46,7 @@ const api = {
           accent: 'default',
           fontStyle: 'editorial',
           edgeDock: false,
-          version: '3.0.1'
+          version: '3.1.0'
         }),
   save: data => (tauriInvoke ? tauriInvoke('save_notes', { payload: data }) : Promise.resolve(data.notes)),
   saveMedia: (noteId, slot, ext, dataUrlStr) =>
@@ -287,8 +299,51 @@ window.addEventListener('resize', () => syncAllSliders(true));
 
 let cardSlideDir = '';
 let navSlider;
+let sidebarSlider;
 let ambientSlider;
 let layoutSlider;
+
+// Real-time Liquid Glass Pointer Specular Caustics (.interactive())
+(() => {
+  let activeEl = null;
+  let rafId = 0;
+  let lastX = 0;
+  let lastY = 0;
+
+  function paintGlint() {
+    rafId = 0;
+    if (!activeEl || reduceMotion()) return;
+    const rect = activeEl.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = ((lastX - rect.left) / rect.width) * 100;
+    const y = ((lastY - rect.top) / rect.height) * 100;
+    activeEl.style.setProperty('--gx', x.toFixed(1) + '%');
+    activeEl.style.setProperty('--gy', y.toFixed(1) + '%');
+    activeEl.style.setProperty('--glint-o', '1');
+  }
+
+  document.addEventListener(
+    'pointermove',
+    e => {
+      if (reduceMotion()) return;
+      const target = e.target?.closest?.('.glass-interactive');
+      if (target !== activeEl) {
+        activeEl?.style.setProperty('--glint-o', '0');
+        activeEl = target || null;
+      }
+      if (!activeEl) return;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (!rafId) rafId = requestAnimationFrame(paintGlint);
+    },
+    { passive: true }
+  );
+
+  document.addEventListener('pointerleave', () => {
+    activeEl?.style.setProperty('--glint-o', '0');
+    activeEl = null;
+  });
+})();
 
 // ===== Offline Procedural Cozy Focus Audio Engine =====
 const ambient = {
@@ -592,7 +647,7 @@ function renderRollover(today) {
         changed();
         renderHome();
       });
-    }, 'btn btn--tinted btn--sm')
+    }, 'btn btn--tinted btn--glass glass-interactive btn--sm')
   );
 }
 
@@ -606,6 +661,7 @@ const viewNames = navSpecs.map(([n]) => n);
 const navEl = $('#nav');
 const sideNavEl = $('#sidebar-nav');
 navSlider = createGlassSlider(navEl, 'tab-slider');
+sidebarSlider = createGlassSlider(sideNavEl, 'sidebar-slider');
 
 for (const [name, iconSvg] of navSpecs) {
   const tab = button('', () => selectView(name), 'tab');
@@ -660,11 +716,18 @@ function renderHome() {
       tab.removeAttribute('aria-current');
     }
   }
+  let activeSideItem = null;
   for (const sItem of document.querySelectorAll('#sidebar-nav .sidebar-item')) {
-    if (sItem.dataset.view === view) sItem.setAttribute('aria-current', 'page');
-    else sItem.removeAttribute('aria-current');
+    const active = sItem.dataset.view === view;
+    if (active) {
+      sItem.setAttribute('aria-current', 'page');
+      activeSideItem = sItem;
+    } else {
+      sItem.removeAttribute('aria-current');
+    }
   }
   if (activeTab) navSlider?.moveTo(activeTab, false);
+  if (activeSideItem) sidebarSlider?.moveTo(activeSideItem, false);
 
   $('#layout-badge').hidden = !(panelMode === 'expanded' && layoutMode === 'pinboard');
   const cards = $('#cards');
@@ -689,7 +752,7 @@ function renderHome() {
         }[view];
     emptyWrap.append(element('p', message, 't-subhead t-secondary'));
     if (!query.trim() && (view === 'Today' || view === 'Notes')) {
-      emptyWrap.append(button('New Note', () => create('Text'), 'btn btn--tinted btn--sm'));
+      emptyWrap.append(button('New Note', () => create('Text'), 'btn btn--tinted btn--glass glass-interactive btn--sm'));
     }
     cards.append(emptyWrap);
     enter = false;
@@ -697,7 +760,7 @@ function renderHome() {
   }
 
   for (const [index, note] of entries.entries()) {
-    const entry = element('article', '', 'note-entry');
+    const entry = element('article', '', 'note-entry glass-interactive');
     entry.dataset.color = note.color || 'cream';
 
     const card = button('', () => openNote(note, entry), 'card-main');
@@ -1942,15 +2005,16 @@ const composeBtn = $('#compose-btn');
 const composeMenu = $('#compose-menu');
 const sideCreateEl = $('#sidebar-create');
 
-for (const [label, type, iconSvg] of composeDefs) {
-  const mItem = button('', () => create(type), 'compose-item');
+for (const [idx, [label, type, iconSvg]] of composeDefs.entries()) {
+  const mItem = button('', () => create(type), 'compose-item glass glass-interactive');
   mItem.setAttribute('role', 'menuitem');
+  mItem.style.setProperty('--ci', String(composeDefs.length - 1 - idx));
   mItem.innerHTML = iconSvg;
   mItem.append(element('span', label));
   composeMenu?.append(mItem);
 
   if (sideCreateEl) {
-    const sItem = button('', () => create(type), 'sidebar-item');
+    const sItem = button('', () => create(type), 'sidebar-item glass-interactive');
     sItem.innerHTML = iconSvg;
     sItem.append(element('span', label));
     sideCreateEl.append(sItem);
@@ -2341,7 +2405,7 @@ api
   .then(data => {
     notes = data.notes || [];
     if (data.glass) document.documentElement.dataset.glass = 'true';
-    $('#ver-pill').textContent = 'v' + (data.version || '3.0.1');
+    $('#ver-pill').textContent = 'v' + (data.version || '3.1.0');
     applyTheme(data.theme || 'auto', false);
     displayLayout(data.layoutMode || 'stream');
     displayLock(Boolean(data.locked));

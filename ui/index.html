@@ -18,8 +18,8 @@
 <div class="app">
   <div class="split">
 
-    <!-- Wide Desktop Translucent Sidebar (>= 680px) -->
-    <aside class="sidebar glass" aria-label="Sections">
+    <!-- Wide Desktop Translucent Floating Sidebar (>= 680px) -->
+    <aside class="sidebar glass glass-interactive" aria-label="Sections">
       <div class="sidebar-brand" data-tauri-drag-region>
         <img src="icon.png" alt="" data-tauri-drag-region>
         <div class="sidebar-brand-copy" data-tauri-drag-region>
@@ -34,7 +34,7 @@
       <div class="sidebar-create" id="sidebar-create"></div>
 
       <div class="sidebar-footer">
-        <button id="sidebar-settings" class="sidebar-item" type="button">
+        <button id="sidebar-settings" class="sidebar-item glass-interactive" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           <span>Settings</span>
         </button>
@@ -42,15 +42,15 @@
     </aside>
 
     <div class="workspace">
-      <!-- Floating Liquid Glass Window Toolbar -->
-      <header class="toolbar glass" data-tauri-drag-region>
-        <div class="toolbar-brand" data-tauri-drag-region>
+      <!-- Floating Liquid Glass Effect Container (Capsules Hovering Over Content) -->
+      <header class="toolbar glass-container" data-tauri-drag-region>
+        <div class="toolbar-brand glass glass-capsule glass-interactive" id="brand-pill" data-tauri-drag-region>
           <img src="icon.png" alt="" data-tauri-drag-region>
-          <span class="t-headline brand-title" data-tauri-drag-region>Daydesk</span>
-          <span class="time-pill t-caption-1 tabular" id="bar-clock" data-tauri-drag-region title="Local time">--:--</span>
+          <span class="t-subhead heading-bold brand-title" data-tauri-drag-region>Daydesk</span>
+          <span class="time-pill t-caption-2 tabular" id="bar-clock" data-tauri-drag-region title="Local time">--:--</span>
         </div>
 
-        <div class="toolbar-actions">
+        <div class="toolbar-actions glass glass-capsule glass-interactive">
           <button id="theme-btn" class="tool-btn" type="button" aria-label="Switch to Dark Mode" title="Switch to Dark Mode" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           </button>
@@ -72,11 +72,11 @@
         </div>
       </header>
 
-      <!-- Scrollable Content Layer (Standard Apple Semantic Materials — No Glass on Content) -->
+      <!-- Scrollable Canvas Extending Under Floating Glass Chrome -->
       <main id="main-scroll" class="screen">
         <section id="home">
-          <!-- Glanceable Widget Header & Summary Card -->
-          <div class="widget-summary card" id="hero-card">
+          <!-- Glanceable Liquid Glass Widget Header & Summary Tile -->
+          <div class="widget-summary glass-card glass-widget glass-interactive" id="hero-card">
             <div class="summary-top">
               <div class="summary-titles">
                 <p class="t-caption-1 t-secondary date-line" id="date"></p>
@@ -84,7 +84,7 @@
                 <p class="t-footnote t-secondary tabular" id="summary"></p>
               </div>
               <div class="summary-metrics">
-                <div class="widget-clock tabular" id="hero-clock" aria-label="Local time">
+                <div class="widget-clock glass-subpill glass-interactive tabular" id="hero-clock" aria-label="Local time">
                   <span class="clock-hm" id="clock-hm">--:--</span><span class="clock-sec t-secondary" id="clock-sec">:00</span>
                   <span class="clock-ampm t-caption-2 t-secondary" id="clock-ampm">--</span>
                 </div>
@@ -102,11 +102,11 @@
             </div>
           </div>
 
-          <!-- Quick Reminder Capture Field -->
+          <!-- Quick Reminder Liquid Glass Bar -->
           <div class="quick-capture-wrap">
-            <form id="quick-form" class="quick-form" autocomplete="off">
-              <input id="quick-input" class="field" type="text" placeholder="Add Reminder (e.g. Call Alex Fri #work)" aria-label="Add Quick Reminder">
-              <button class="btn btn--tinted quick-submit" type="submit" aria-label="Add Reminder" title="Add Reminder (Enter)">
+            <form id="quick-form" class="quick-form glass-container" autocomplete="off">
+              <input id="quick-input" class="field glass-field glass-interactive" type="text" placeholder="Add Reminder (e.g. Call Alex Fri #work)" aria-label="Add Quick Reminder">
+              <button class="btn btn--prominent btn--glass-prominent glass-interactive quick-submit" type="submit" aria-label="Add Reminder" title="Add Reminder (Enter)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
               </button>
             </form>
@@ -118,9 +118,9 @@
             <div class="search-row">
               <div class="search-box" role="search">
                 <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                <input id="search" class="field search-field" type="search" placeholder="Search notes, #tags, or tasks" aria-label="Search notes">
+                <input id="search" class="field glass-field search-field glass-interactive" type="search" placeholder="Search notes, #tags, or tasks" aria-label="Search notes">
               </div>
-              <button id="layout-toggle" class="btn btn--tinted layout-btn" type="button" aria-label="Toggle Pinboard Layout" title="Toggle Stream or Pinboard" hidden>Pinboard</button>
+              <button id="layout-toggle" class="btn btn--tinted btn--glass glass-interactive layout-btn" type="button" aria-label="Toggle Pinboard Layout" title="Toggle Stream or Pinboard" hidden>Pinboard</button>
             </div>
 
             <div id="rollover-banner" class="rollover-banner" hidden></div>
@@ -206,7 +206,7 @@
             <button id="check-updates" class="list-row" type="button">
               <span class="t-subhead">Check for Updates…</span>
               <span class="row-trailing">
-                <span class="t-footnote t-secondary" id="ver-pill">v3.0.1</span>
+                <span class="t-footnote t-secondary" id="ver-pill">v3.1.0</span>
                 <span class="chevron" aria-hidden="true">›</span>
               </span>
             </button>
@@ -234,12 +234,12 @@
     </div>
   </div>
 
-  <!-- Bottom Floating Liquid Glass Tab Bar + Prominent Compose Trigger (Narrow Size Class) -->
-  <div class="dock-shell" id="dock-shell">
-    <nav id="nav" class="tabbar glass" aria-label="Primary Navigation"></nav>
+  <!-- Bottom Floating Liquid Glass Effect Container (Tab Bar + Morphing Compose Cluster) -->
+  <div class="dock-shell glass-container" id="dock-shell">
+    <nav id="nav" class="tabbar glass glass-capsule glass-interactive" aria-label="Primary Navigation"></nav>
     <div class="compose-anchor">
-      <div id="compose-menu" class="compose-menu glass" role="menu" aria-label="Create note type" hidden></div>
-      <button id="compose-btn" class="btn btn--prominent compose-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="New Note" title="New Note">
+      <div id="compose-menu" class="compose-menu" role="menu" aria-label="Create note type" hidden></div>
+      <button id="compose-btn" class="btn btn--prominent btn--glass-prominent glass-interactive compose-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="New Note" title="New Note">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
