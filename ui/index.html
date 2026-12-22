@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en" data-theme="liquid-glass" data-tod="daylight" data-accent="default" data-font="editorial">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Daydesk Notes</title>
 <link rel="stylesheet" href="style.css">
@@ -10,233 +10,269 @@
 <script src="app.js" defer></script>
 </head>
 <body data-panel="compact" data-layout="stream" data-ribbon="open">
-<div class="grain-layer" aria-hidden="true"></div>
-<div class="ambient-aurora" aria-hidden="true"></div>
 
-<button id="ribbon-handle" class="ribbon-handle" type="button" aria-label="Expand Daydesk ribbon" hidden>
-  <span>✦ DAYDESK</span>
+<button id="ribbon-handle" class="ribbon-handle glass" type="button" aria-label="Expand Daydesk ribbon" hidden>
+  <span>Daydesk</span>
 </button>
 
-<header class="bar" data-tauri-drag-region>
-  <div class="brand" data-tauri-drag-region>
-    <img src="icon.png" alt="" data-tauri-drag-region>
-    <span class="brand-name" data-tauri-drag-region>Daydesk</span>
-    <span class="bar-clock" id="bar-clock" data-tauri-drag-region title="Local time">--:--</span>
-  </div>
-  <div class="window-actions">
-    <button id="ambient-btn" class="icon vinyl-icon" type="button" aria-label="Ambient focus sounds" title="Cozy focus sounds" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
-    </button>
-    <button id="cmdk" class="icon" type="button" aria-label="Command bar (Ctrl+K)" title="Command bar (Ctrl+K)">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>
-    </button>
-    <button id="panel-size" class="icon" type="button" aria-label="Cycle panel size (Peek / Compact / Expanded)" title="Cycle panel size">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-    </button>
-    <button id="settings" class="icon" type="button" aria-label="Settings" title="Settings">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-    </button>
-    <button id="minimize-btn" class="icon" type="button" aria-label="Minimize to tray" title="Minimize to tray">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
-    </button>
-  </div>
-</header>
+<div class="app">
+  <div class="split">
 
-<div id="ambient-pop" class="ambient-pop" hidden>
-  <div class="ambient-title">Cozy Focus Audio</div>
-  <div class="ambient-modes" id="ambient-modes">
-    <button type="button" data-sound="off" aria-pressed="true">Off</button>
-    <button type="button" data-sound="rain">🌧 Rain</button>
-    <button type="button" data-sound="fire">🔥 Fire</button>
-    <button type="button" data-sound="brown">🌊 Surf</button>
-  </div>
-  <label class="ambient-vol">Volume <input id="ambient-vol" type="range" min="0" max="100" value="38"></label>
-</div>
-
-<main>
-  <section id="home">
-    <div class="intro" id="hero-card">
-      <svg class="sky-canvas" viewBox="0 0 320 110" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <defs>
-          <radialGradient id="sunGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="rgba(255,244,214,0.85)"/>
-            <stop offset="45%" stop-color="rgba(255,210,175,0.32)"/>
-            <stop offset="100%" stop-color="rgba(255,210,175,0)"/>
-          </radialGradient>
-        </defs>
-        <g class="sky-stars">
-          <circle class="star s1" cx="42" cy="24" r="1.4"/>
-          <circle class="star s2" cx="98" cy="18" r="1.1"/>
-          <circle class="star s3" cx="164" cy="26" r="1.6"/>
-          <circle class="star s1" cx="212" cy="16" r="1.2"/>
-          <circle class="star s2" cx="272" cy="30" r="1.5"/>
-          <circle class="star s3" cx="294" cy="18" r="1"/>
-          <path class="moon" d="M266 20a11 11 0 1 0 12 12 9 9 0 1 1-12-12z"/>
-        </g>
-        <g class="sky-clouds">
-          <path class="cloud c1" d="M18 46c0-5 5-9 10-8 2-5 9-7 14-4 4-2 10 0 11 5 5 1 7 7 3 11H18z"/>
-          <path class="cloud c2" d="M186 38c0-4 4-7 8-6 2-4 7-6 11-3 4-1 8 1 9 5 4 1 5 6 2 9h-30z"/>
-        </g>
-        <path class="solar-track" d="M 18 92 Q 160 8 302 92" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.3" stroke-dasharray="3 4"/>
-        <circle id="solar-halo" cx="160" cy="48" r="26" fill="url(#sunGlow)"/>
-        <circle id="solar-orb" cx="160" cy="48" r="5" fill="#fff7e8"/>
-      </svg>
-
-      <div class="hero-top">
-        <div class="hero-copy">
-          <div id="date"></div>
-          <h1 id="heading">Today</h1>
-        </div>
-        <div class="hero-right">
-          <div class="hero-clock" id="hero-clock" aria-label="Current local time">
-            <div class="clock-main">
-              <span class="clock-hm" id="clock-hm">--:--</span><span class="clock-sec" id="clock-sec">00</span>
-            </div>
-            <div class="clock-ampm" id="clock-ampm">--</div>
-          </div>
-          <div class="ring-wrap" id="progress-ring-wrap" aria-hidden="true">
-            <svg class="progress-ring" viewBox="0 0 44 44">
-              <circle class="ring-track" cx="22" cy="22" r="17"/>
-              <circle class="ring-fill" id="ring-fill" cx="22" cy="22" r="17"/>
-            </svg>
-            <span class="ring-pct" id="ring-pct">0%</span>
-          </div>
+    <!-- Wide Desktop Translucent Sidebar (>= 680px) -->
+    <aside class="sidebar glass" aria-label="Sections">
+      <div class="sidebar-brand" data-tauri-drag-region>
+        <img src="icon.png" alt="" data-tauri-drag-region>
+        <div class="sidebar-brand-copy" data-tauri-drag-region>
+          <span class="t-headline">Daydesk</span>
+          <span class="t-caption-1 t-secondary tabular" id="sidebar-clock">--:--</span>
         </div>
       </div>
-      <div class="hero-foot">
-        <div id="summary"></div>
-        <span class="done-stamp" id="done-stamp" hidden>✦ ALL DONE</span>
-      </div>
-    </div>
 
-    <div class="smart-capture-wrap">
-      <form id="quick-form" class="smart-capture" autocomplete="off">
-        <span class="spark" aria-hidden="true">✦</span>
-        <input id="quick-input" type="text" placeholder="Capture fast: call Alex fri #work !high" aria-label="Quick capture task">
-        <button class="quick-submit" type="submit" aria-label="Add task" title="Add task (Enter)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+      <div id="sidebar-nav" class="sidebar-nav" role="navigation" aria-label="Sidebar Views"></div>
+
+      <p class="list-section-header sidebar-heading">Create</p>
+      <div class="sidebar-create" id="sidebar-create"></div>
+
+      <div class="sidebar-footer">
+        <button id="sidebar-settings" class="sidebar-item" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Settings</span>
         </button>
-      </form>
-      <div id="peek-next" class="peek-next" hidden></div>
-    </div>
+      </div>
+    </aside>
 
-    <div class="home-body">
-      <nav id="nav" aria-label="Note views"></nav>
+    <div class="workspace">
+      <!-- Floating Liquid Glass Window Toolbar -->
+      <header class="toolbar glass" data-tauri-drag-region>
+        <div class="toolbar-brand" data-tauri-drag-region>
+          <img src="icon.png" alt="" data-tauri-drag-region>
+          <span class="t-headline brand-title" data-tauri-drag-region>Daydesk</span>
+          <span class="time-pill t-caption-1 tabular" id="bar-clock" data-tauri-drag-region title="Local time">--:--</span>
+        </div>
 
-      <label class="search">
-        <span class="search-glyph" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        </span>
-        <input id="search" type="search" placeholder="Search notes, #tags, stickers, or tasks…" aria-label="Search this view">
-      </label>
+        <div class="toolbar-actions">
+          <button id="ambient-btn" class="tool-btn vinyl-icon" type="button" aria-label="Focus Audio" title="Focus Audio" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
+          </button>
+          <button id="cmdk" class="tool-btn" type="button" aria-label="Command Menu" title="Command Menu (Ctrl+K)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>
+          </button>
+          <button id="panel-size" class="tool-btn" type="button" aria-label="Switch Window Size" title="Switch Window Size">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+          </button>
+          <button id="settings" class="tool-btn" type="button" aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <button id="minimize-btn" class="tool-btn" type="button" aria-label="Hide to Tray" title="Hide to Tray">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+          </button>
+        </div>
+      </header>
 
-      <div id="rollover-banner" class="rollover-banner" hidden></div>
+      <!-- Scrollable Content Layer (Standard Apple Semantic Materials — No Glass on Content) -->
+      <main id="main-scroll" class="screen">
+        <section id="home">
+          <!-- Glanceable Widget Header & Summary Card -->
+          <div class="widget-summary card" id="hero-card">
+            <div class="summary-top">
+              <div class="summary-titles">
+                <p class="t-caption-1 t-secondary date-line" id="date"></p>
+                <h1 class="t-title-1 heading-bold" id="heading">Today</h1>
+                <p class="t-footnote t-secondary tabular" id="summary"></p>
+              </div>
+              <div class="summary-metrics">
+                <div class="widget-clock tabular" id="hero-clock" aria-label="Local time">
+                  <span class="clock-hm" id="clock-hm">--:--</span><span class="clock-sec t-secondary" id="clock-sec">:00</span>
+                  <span class="clock-ampm t-caption-2 t-secondary" id="clock-ampm">--</span>
+                </div>
+                <div class="ring-wrap" id="progress-ring-wrap" aria-hidden="true">
+                  <svg class="progress-ring" viewBox="0 0 44 44">
+                    <circle class="ring-track" cx="22" cy="22" r="17"/>
+                    <circle class="ring-fill" id="ring-fill" cx="22" cy="22" r="17"/>
+                  </svg>
+                  <span class="ring-pct t-caption-2 tabular" id="ring-pct">0%</span>
+                </div>
+              </div>
+            </div>
+            <div class="done-banner" id="done-stamp" hidden>
+              <span aria-hidden="true">✓</span> All tasks completed for today
+            </div>
+          </div>
 
-      <section class="capture" aria-label="Create a note">
-        <h2>Studio capture</h2>
-        <div id="types"></div>
-      </section>
+          <!-- Quick Reminder Capture Field -->
+          <div class="quick-capture-wrap">
+            <form id="quick-form" class="quick-form" autocomplete="off">
+              <input id="quick-input" class="field" type="text" placeholder="Add Reminder (e.g. Call Alex Fri #work)" aria-label="Add Quick Reminder">
+              <button class="btn btn--tinted quick-submit" type="submit" aria-label="Add Reminder" title="Add Reminder (Enter)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              </button>
+            </form>
+            <p id="peek-next" class="peek-next t-footnote t-secondary" hidden></p>
+          </div>
 
-      <section aria-labelledby="collection">
-        <div class="collection-head">
-          <h2 class="collection" id="collection">Your notes</h2>
-          <div class="collection-tools">
-            <span id="layout-badge" class="layout-badge" hidden>Pinboard</span>
-            <button id="layout-toggle" class="icon icon-sm" type="button" aria-label="Toggle Pinboard layout" title="Toggle Stream / Pinboard" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>
+          <div class="home-body">
+            <!-- Inline Filter Field + Layout Toggle -->
+            <div class="search-row">
+              <div class="search-box" role="search">
+                <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input id="search" class="field search-field" type="search" placeholder="Search notes, #tags, or tasks" aria-label="Search notes">
+              </div>
+              <button id="layout-toggle" class="btn btn--tinted layout-btn" type="button" aria-label="Toggle Pinboard Layout" title="Toggle Stream or Pinboard" hidden>Pinboard</button>
+            </div>
+
+            <div id="rollover-banner" class="rollover-banner" hidden></div>
+
+            <div class="section-bar">
+              <p class="list-section-header" id="collection">Notes</p>
+              <span id="layout-badge" class="layout-badge t-caption-1 t-accent" hidden>Pinboard</span>
+            </div>
+
+            <div id="cards" class="notes-list"></div>
+          </div>
+        </section>
+
+        <!-- Note Detail / Editor View -->
+        <section id="editor" hidden></section>
+
+        <!-- Grouped Apple Settings Screen -->
+        <section id="preferences" hidden>
+          <div class="prefs-header">
+            <button class="btn btn--plain back-btn" type="button" data-home>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+              Notes
+            </button>
+            <h1 class="t-title-1 heading-bold">Settings</h1>
+          </div>
+
+          <p class="list-section-header">Widget Layout</p>
+          <div class="list">
+            <div class="list-row">
+              <span class="t-subhead">Expanded View</span>
+              <div class="segmented" id="layout-seg" role="group" aria-label="Expanded layout mode">
+                <button type="button" data-layout-opt="stream" aria-pressed="true">Stream</button>
+                <button type="button" data-layout-opt="pinboard" aria-pressed="false">Pinboard</button>
+              </div>
+            </div>
+            <div class="list-row">
+              <div class="row-copy">
+                <span class="t-subhead">Launch at Sign-In</span>
+              </div>
+              <button id="startup" class="switch" type="button" role="switch" aria-checked="true" aria-label="Launch at Sign-In"></button>
+            </div>
+            <div class="list-row">
+              <div class="row-copy">
+                <span class="t-subhead">Lock Position</span>
+                <span class="t-caption-1 t-secondary">Prevent dragging the widget</span>
+              </div>
+              <button id="lock-pref" class="switch" type="button" role="switch" aria-checked="false" aria-label="Lock Position"></button>
+            </div>
+            <div class="list-row">
+              <div class="row-copy">
+                <span class="t-subhead">Hide on Screen Edge</span>
+                <span class="t-caption-1 t-secondary">Slide out of sight until hovered</span>
+              </div>
+              <button id="ribbon-pref" class="switch" type="button" role="switch" aria-checked="false" aria-label="Hide on Screen Edge"></button>
+            </div>
+          </div>
+
+          <p class="list-section-header">Backups &amp; Updates</p>
+          <div class="list">
+            <button id="export" class="list-row" type="button">
+              <span class="t-subhead">Export Backup…</span>
+              <span class="chevron" aria-hidden="true">›</span>
+            </button>
+            <button id="restore" class="list-row" type="button">
+              <span class="t-subhead">Restore Backup…</span>
+              <span class="chevron" aria-hidden="true">›</span>
+            </button>
+            <button id="check-updates" class="list-row" type="button">
+              <span class="t-subhead">Check for Updates…</span>
+              <span class="row-trailing">
+                <span class="t-footnote t-secondary" id="ver-pill">v3.0.0</span>
+                <span class="chevron" aria-hidden="true">›</span>
+              </span>
             </button>
           </div>
-        </div>
-        <div id="cards"></div>
-      </section>
+
+          <p class="list-section-header">Keyboard Shortcuts</p>
+          <div class="list">
+            <div class="list-row">
+              <span class="t-subhead">Quick Note</span>
+              <kbd class="t-caption-1 t-secondary">Ctrl + Alt + N</kbd>
+            </div>
+            <div class="list-row">
+              <span class="t-subhead">Show or Hide</span>
+              <kbd class="t-caption-1 t-secondary">Ctrl + Alt + D</kbd>
+            </div>
+            <div class="list-row">
+              <span class="t-subhead">Command Menu</span>
+              <kbd class="t-caption-1 t-secondary">Ctrl + K</kbd>
+            </div>
+          </div>
+
+          <p class="t-caption-1 t-secondary save-note" id="status" role="status">Saved on this device</p>
+        </section>
+      </main>
     </div>
-  </section>
+  </div>
 
-  <section id="editor" hidden></section>
-
-  <section id="preferences" hidden>
-    <button class="back" type="button" data-home>← Back to notes</button>
-    <h1>Atelier Studio</h1>
-
-    <div class="settings-card">
-      <div class="pref-label">Visual Theme Swatches</div>
-      <div id="theme-grid" class="theme-grid" role="radiogroup" aria-label="Studio theme"></div>
-
-      <div class="pref-label" style="margin-top:12px;">Accent Ink Tint</div>
-      <div id="accent-grid" class="accent-grid" role="radiogroup" aria-label="Accent tint"></div>
-
-      <div class="pref-label" style="margin-top:12px;">Typography Feel</div>
-      <div id="font-grid" class="chip-grid" role="radiogroup" aria-label="Font style"></div>
+  <!-- Bottom Floating Liquid Glass Tab Bar + Prominent Compose Trigger (Narrow Size Class) -->
+  <div class="dock-shell" id="dock-shell">
+    <nav id="nav" class="tabbar glass" aria-label="Primary Navigation"></nav>
+    <div class="compose-anchor">
+      <div id="compose-menu" class="compose-menu glass" role="menu" aria-label="Create note type" hidden></div>
+      <button id="compose-btn" class="btn btn--prominent compose-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="New Note" title="New Note">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
     </div>
+  </div>
+</div>
 
-    <div class="settings-card">
-      <label class="theme-field">Expanded view layout
-        <select id="layout-mode">
-          <option value="stream">Clean Stream</option>
-          <option value="pinboard">Desk Pinboard (Collage)</option>
-        </select>
-      </label>
-      <label class="switch"><input id="startup" type="checkbox"> Start at Windows sign-in</label>
-      <label class="switch"><input id="lock-pref" type="checkbox"> Lock widget position</label>
-      <label class="switch"><input id="ribbon-pref" type="checkbox"> Screen-edge Ribbon mode (auto-hide on right edge)</label>
-      <div class="shortcut-tips">
-        <p><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>N</kbd> Quick note anywhere</p>
-        <p><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>D</kbd> Show / hide Daydesk</p>
-        <p><kbd>Ctrl</kbd> <kbd>K</kbd> Command bar · Swipe cards to archive or trash</p>
-      </div>
-    </div>
+<!-- Focus Audio Popover (Liquid Glass Functional Layer) -->
+<div id="ambient-pop" class="ambient-pop glass" role="dialog" aria-label="Focus Audio" hidden>
+  <p class="t-caption-1 t-secondary ambient-title">Focus Audio</p>
+  <div class="ambient-modes" id="ambient-modes">
+    <button type="button" data-sound="off" aria-pressed="true">Off</button>
+    <button type="button" data-sound="rain" aria-pressed="false">Rain</button>
+    <button type="button" data-sound="fire" aria-pressed="false">Fire</button>
+    <button type="button" data-sound="brown" aria-pressed="false">Surf</button>
+  </div>
+  <label class="ambient-vol t-caption-1 t-secondary">
+    <span>Volume</span>
+    <input id="ambient-vol" type="range" min="0" max="100" value="38" aria-label="Focus audio volume">
+  </label>
+</div>
 
-    <h2>Backups &amp; Updates</h2>
-    <p class="subcopy">Export or restore all notes, drawings, habits, and voice tapes in one file.</p>
-    <div class="actions">
-      <button id="export" type="button">Export backup</button>
-      <button id="restore" type="button">Restore backup</button>
-      <button id="check-updates" type="button">Check updates</button>
-    </div>
-  </section>
-</main>
-
-<div id="zen-overlay" class="zen-overlay" hidden>
-  <div class="zen-card">
-    <div class="zen-tag">ZEN SPOTLIGHT</div>
-    <h2 id="zen-title">Deep Focus</h2>
+<!-- Distraction-Free Focus Session -->
+<div id="zen-overlay" class="zen-overlay" role="dialog" aria-label="Focus Session" hidden>
+  <div class="zen-card card">
+    <p class="t-caption-1 t-secondary zen-tag">Focus Timer</p>
+    <h2 class="t-title-2" id="zen-title">Deep Focus</h2>
     <div class="zen-hourglass">
-      <svg viewBox="0 0 120 120" class="zen-ring">
+      <svg viewBox="0 0 120 120" class="zen-ring" aria-hidden="true">
         <circle class="zen-track" cx="60" cy="60" r="50"/>
         <circle class="zen-progress" id="zen-progress" cx="60" cy="60" r="50"/>
       </svg>
-      <div class="zen-time" id="zen-time">25:00</div>
+      <div class="zen-time t-title-1 tabular" id="zen-time">25:00</div>
     </div>
     <div class="zen-actions">
-      <button id="zen-toggle" type="button" class="primary">Pause</button>
-      <button id="zen-complete" type="button">✦ Complete</button>
-      <button id="zen-exit" type="button">Exit</button>
+      <button id="zen-toggle" type="button" class="btn btn--prominent">Pause</button>
+      <button id="zen-complete" type="button" class="btn btn--tinted">Complete</button>
+      <button id="zen-exit" type="button" class="btn btn--plain">Done</button>
     </div>
   </div>
 </div>
 
-<div id="radial-orb" class="radial-orb" aria-label="Quick studio capture">
-  <div class="radial-petals" id="radial-petals" aria-hidden="true"></div>
-  <button id="orb-trigger" class="orb-btn" type="button" aria-expanded="false" aria-label="Quick capture menu" title="Quick capture studio (+)">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-  </button>
-</div>
-
-<footer>
-  <span id="status" role="status">Loading notes…</span>
-  <div class="footer-meta">
-    <span class="ver-pill" id="ver-pill">v2.3.0</span>
-    <span id="runtime-badge" class="runtime-badge">Liquid Glass</span>
-  </div>
-</footer>
-
+<!-- Command Bar (Ctrl+K) -->
 <div id="palette" hidden>
-  <div class="cmd-box" role="dialog" aria-label="Command bar">
-    <input id="cmd" type="text" autocomplete="off" aria-label="Command bar" placeholder="Type a task (call client fri #work !high) or a command…">
+  <div class="cmd-box glass" role="dialog" aria-label="Command Menu">
+    <input id="cmd" class="field cmd-input" type="text" autocomplete="off" aria-label="Command Search" placeholder="Search commands or type a reminder…">
     <ul id="cmd-list" role="listbox"></ul>
   </div>
 </div>
 
-<div id="toast" role="status" hidden></div>
+<!-- Non-blocking Inline Undo Banner -->
+<div id="toast" class="toast glass" role="status" hidden></div>
+
 </body>
 </html>

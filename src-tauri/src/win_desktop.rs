@@ -151,7 +151,7 @@ mod imp {
             let _ = window.set_effects(
                 EffectsBuilder::new()
                     .effect(Effect::Acrylic)
-                    .color(Color(18, 26, 38, 28))
+                    .color(Color(128, 128, 128, 2))
                     .build(),
             );
             true

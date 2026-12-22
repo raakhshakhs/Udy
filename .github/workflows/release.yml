@@ -112,7 +112,7 @@ jobs:
           } else {
             gh release create "$tag" "$exe" "installer/latest.yml" `
               --title "Daydesk Notes $tag" `
-              --notes "Daydesk Notes v${ver} — Senior Apple-grade Liquid Glass display recreation: elastic spring-physics sliding glass lenses across navigation, dock, sound modes, typography & iOS 26 toggle switches; real-time velocity squash-and-stretch optics & chromatic dispersion rims; live tabular Lock-Screen & header digital clock; custom Apple Liquid Glass squircle icon across app, tray & installer; interactive cursor Fresnel lighting and scroll-elevated frosted chrome." `
+              --notes "Daydesk Notes v${ver} — Ground-up Apple Human Interface Guidelines redesign: strict two-layer Liquid Glass functional chrome with scroll-edge fade, system-adaptive Light & Dark semantic palette (WCAG >= 4.5:1 verified), Mac sidebar + narrow floating tab-bar size classes, accessible 11pt+ typography, glanceable widget day/clock header, single prominent Compose action, grouped iOS 26 settings switches, and custom Apple squircle icon." `
               --latest
           }
           if ($LASTEXITCODE -ne 0) {

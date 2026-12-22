@@ -26,11 +26,11 @@ const api = {
           panelMode: 'compact',
           locked: false,
           layoutMode: 'stream',
-          theme: localStorage.getItem('appearance') || 'liquid-glass',
-          accent: localStorage.getItem('accent') || 'default',
-          fontStyle: localStorage.getItem('fontStyle') || 'editorial',
+          theme: new URLSearchParams(location.search).get('scheme') || 'auto',
+          accent: 'default',
+          fontStyle: 'editorial',
           edgeDock: false,
-          version: '2.3.0'
+          version: '3.0.0'
         }),
   save: data => (tauriInvoke ? tauriInvoke('save_notes', { payload: data }) : Promise.resolve(data.notes)),
   saveMedia: (noteId, slot, ext, dataUrlStr) =>
@@ -104,7 +104,7 @@ let layoutMode = 'stream';
 let locked = false;
 let edgeDock = false;
 let ribbonCollapseTimer;
-let activeTheme = 'liquid-glass';
+let activeTheme = 'auto';
 let activeAccent = 'default';
 let activeFont = 'editorial';
 let zenNoteId = null;
@@ -130,8 +130,19 @@ function button(text, click, className) {
 
 function status(text, error = false) {
   const el = $('#status');
-  el.textContent = text;
-  el.classList.toggle('error', error);
+  if (el) {
+    el.textContent = text;
+    el.classList.toggle('error', error);
+  }
+  if (error) toast(text, null, true);
+}
+
+function setSwitch(el, checked) {
+  if (!el) return;
+  el.setAttribute('aria-checked', String(Boolean(checked)));
+}
+function getSwitch(el) {
+  return el?.getAttribute('aria-checked') === 'true';
 }
 
 // ===== Apple Liquid Glass Spring Slider Physics Engine & Live Clock =====
@@ -139,6 +150,7 @@ const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)')
 const activeSliders = [];
 
 function createGlassSlider(container, extraClass = '') {
+  if (!container) return null;
   const el = element('span', '', `glass-slider ${extraClass}`.trim());
   el.setAttribute('aria-hidden', 'true');
   container.prepend(el);
@@ -189,8 +201,8 @@ function createGlassSlider(container, extraClass = '') {
 
     if (state.raf) return;
     let last = performance.now();
-    const stiffness = 340;
-    const damping = 24;
+    const stiffness = 350;
+    const damping = 26;
     el.classList.add('is-sliding');
 
     const step = now => {
@@ -223,7 +235,7 @@ function createGlassSlider(container, extraClass = '') {
         return;
       }
 
-      const stretchX = 1 + Math.min(0.22, Math.abs(state.vx) / 1380);
+      const stretchX = 1 + Math.min(0.18, Math.abs(state.vx) / 1500);
       const stretchY = 1 / Math.sqrt(stretchX);
       paint(stretchX, stretchY);
       state.raf = requestAnimationFrame(step);
@@ -253,35 +265,23 @@ function updateClock() {
   const h12 = h24 % 12 || 12;
 
   if ($('#bar-clock')) $('#bar-clock').textContent = `${h12}:${mins} ${ampm}`;
+  if ($('#sidebar-clock')) $('#sidebar-clock').textContent = `${h12}:${mins} ${ampm}`;
   if ($('#clock-hm')) $('#clock-hm').textContent = `${h12}:${mins}`;
   if ($('#clock-sec')) $('#clock-sec').textContent = `:${secs}`;
   if ($('#clock-ampm')) $('#clock-ampm').textContent = ampm;
 }
 
-let causticRaf = 0;
-document.addEventListener('pointermove', e => {
-  if (causticRaf) return;
-  causticRaf = requestAnimationFrame(() => {
-    causticRaf = 0;
-    const gx = Math.max(0, Math.min(100, (e.clientX / Math.max(1, window.innerWidth)) * 100));
-    const gy = Math.max(0, Math.min(100, (e.clientY / Math.max(1, window.innerHeight)) * 100));
-    document.documentElement.style.setProperty('--gx', gx.toFixed(1) + '%');
-    document.documentElement.style.setProperty('--gy', gy.toFixed(1) + '%');
-  });
-}, { passive: true });
-
-$('main')?.addEventListener('scroll', () => {
-  document.body.classList.toggle('is-scrolled', $('main').scrollTop > 10);
+const scrollEl = $('#main-scroll');
+scrollEl?.addEventListener('scroll', () => {
+  document.body.classList.toggle('is-scrolled', scrollEl.scrollTop > 8);
 }, { passive: true });
 
 window.addEventListener('resize', () => syncAllSliders(true));
 
 let cardSlideDir = '';
-let activeDockType = 'Text';
 let navSlider;
-let dockSlider;
 let ambientSlider;
-let fontSlider;
+let layoutSlider;
 
 // ===== Offline Procedural Cozy Focus Audio Engine =====
 const ambient = {
@@ -422,27 +422,7 @@ document.addEventListener('click', e => {
   }
 });
 
-// ===== Ink Sparkle Burst & Harmonic Chime =====
-function spawnSparkles(target) {
-  if (!target || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const r = target.getBoundingClientRect();
-  const cx = r.left + r.width / 2;
-  const cy = r.top + r.height / 2;
-  const palette = ['var(--accent)', '#e6ba74', '#ff8fb1', '#ffffff'];
-  for (let i = 0; i < 10; i++) {
-    const dot = element('span', '', 'sparkle');
-    const ang = (Math.PI * 2 * i) / 10 + Math.random() * 0.35;
-    const dist = 16 + Math.random() * 24;
-    dot.style.left = cx - 3 + 'px';
-    dot.style.top = cy - 3 + 'px';
-    dot.style.background = palette[i % palette.length];
-    dot.style.setProperty('--sx', Math.cos(ang) * dist + 'px');
-    dot.style.setProperty('--sy', Math.sin(ang) * dist + 'px');
-    document.body.append(dot);
-    setTimeout(() => dot.remove(), 550);
-  }
-}
-
+// ===== Harmonic Chime & Accessibility Audio Cue =====
 function playBellChime() {
   try {
     const ctx = new AudioContext();
@@ -465,26 +445,6 @@ function playBellChime() {
     }
     setTimeout(() => ctx.close(), 1600);
   } catch {}
-}
-
-function syncCircadian() {
-  const now = new Date();
-  const h = now.getHours() + now.getMinutes() / 60;
-  let tod = 'velvet';
-  if (h >= 5 && h < 9.5) tod = 'dawn';
-  else if (h >= 9.5 && h < 17) tod = 'daylight';
-  else if (h >= 17 && h < 20.5) tod = 'golden';
-  document.documentElement.dataset.tod = tod;
-
-  // Map 6:00..21:00 along quadratic Bezier M 18 92 Q 160 8 302 92
-  const t = Math.max(0, Math.min(1, (h - 6) / 15));
-  const mt = 1 - t;
-  const x = mt * mt * 18 + 2 * mt * t * 160 + t * t * 302;
-  const y = mt * mt * 92 + 2 * mt * t * 8 + t * t * 92;
-  $('#solar-orb')?.setAttribute('cx', x.toFixed(1));
-  $('#solar-orb')?.setAttribute('cy', y.toFixed(1));
-  $('#solar-halo')?.setAttribute('cx', x.toFixed(1));
-  $('#solar-halo')?.setAttribute('cy', y.toFixed(1));
 }
 
 function flush() {
@@ -516,30 +476,19 @@ function changed(note) {
 
 function show(section) {
   for (const panel of [home, editor, preferences]) panel.hidden = panel !== section;
-  if (section === preferences) {
-    preferences.classList.remove('sliding-in');
-    void preferences.offsetWidth;
-    preferences.classList.add('sliding-in');
-  }
-  $('#radial-orb').hidden = section !== home || panelMode === 'peek';
-  $('main').scrollTop = 0;
+  if (scrollEl) scrollEl.scrollTop = 0;
   document.body.classList.remove('is-scrolled');
+  const dockShell = $('#dock-shell');
+  if (dockShell) dockShell.hidden = section === editor || section === preferences || panelMode === 'peek';
   requestAnimationFrame(() => syncAllSliders(true));
 }
 
 function homeView() {
   if (recording || busy) return;
   current = undefined;
-  editor.classList.remove('unfolding');
   show(home);
   enter = true;
   renderHome();
-}
-
-function seededTilt(id) {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
-  return (((Math.abs(h) % 24) - 12) / 10).toFixed(2) + 'deg';
 }
 
 function formatClock(secs) {
@@ -572,13 +521,12 @@ function sortNotes(list) {
   });
 }
 
+function formatMetaDate() {
+  return new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date());
+}
+
 function updateHero(entries, today) {
-  const now = new Date();
-  $('#date').textContent = new Intl.DateTimeFormat(undefined, {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric'
-  }).format(now);
+  $('#date').textContent = formatMetaDate(today);
   $('#heading').textContent = view;
 
   const tasks = entries.flatMap(note => note.items);
@@ -605,7 +553,7 @@ function updateHero(entries, today) {
         ? `Next: ${nextTask.text} (${nextNote.title || 'Checklist'})`
         : `Next: ${nextNote.title || 'Untitled ' + nextNote.type.toLowerCase()}`;
     } else {
-      peek.textContent = 'All clear for today — capture a quick thought above';
+      peek.textContent = 'All caught up for today — add a reminder above';
     }
     peek.hidden = false;
   } else {
@@ -624,7 +572,7 @@ function renderRollover(today) {
   banner.hidden = false;
   banner.replaceChildren(
     element('span', `${overdue.length} unfinished from earlier`),
-    button('Carry all to today', () => {
+    button('Move to Today', () => {
       const prev = overdue.map(n => [n, n.due]);
       for (const n of overdue) {
         n.due = today;
@@ -632,23 +580,42 @@ function renderRollover(today) {
       }
       changed();
       renderHome();
-      toast(`Carried ${overdue.length} to today`, () => {
+      toast(`Moved ${overdue.length} to Today`, () => {
         for (const [n, d] of prev) n.due = d;
         changed();
         renderHome();
       });
-    })
+    }, 'btn btn--tinted btn--sm')
   );
 }
 
-const viewNames = ['Today', 'Notes', 'Archive', 'Trash'];
+const navSpecs = [
+  ['Today', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><circle cx="12" cy="15" r="2"/></svg>'],
+  ['Notes', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>'],
+  ['Archive', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/></svg>'],
+  ['Trash', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M10 6V4h4v2M7 6v14a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V6"/></svg>']
+];
+const viewNames = navSpecs.map(([n]) => n);
 const navEl = $('#nav');
-navSlider = createGlassSlider(navEl, 'nav-slider');
-for (const name of viewNames) {
-  const tab = button(name, () => selectView(name));
+const sideNavEl = $('#sidebar-nav');
+navSlider = createGlassSlider(navEl, 'tab-slider');
+
+for (const [name, iconSvg] of navSpecs) {
+  const tab = button('', () => selectView(name), 'tab');
   tab.dataset.view = name;
+  tab.innerHTML = iconSvg;
+  tab.append(element('span', name));
   navEl.append(tab);
+
+  if (sideNavEl) {
+    const sItem = button('', () => selectView(name), 'sidebar-item');
+    sItem.dataset.view = name;
+    sItem.innerHTML = iconSvg;
+    sItem.append(element('span', name));
+    sideNavEl.append(sItem);
+  }
 }
+
 navEl.addEventListener('pointermove', e => {
   if ((e.buttons & 1) === 0) return;
   const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('#nav button[data-view]');
@@ -669,7 +636,6 @@ function selectView(nextView) {
 }
 
 function renderHome() {
-  syncCircadian();
   const today = dateKey(new Date());
   const weekDays = lastNDays(7);
   const query = $('#search').value;
@@ -687,6 +653,10 @@ function renderHome() {
       tab.removeAttribute('aria-current');
     }
   }
+  for (const sItem of document.querySelectorAll('#sidebar-nav .sidebar-item')) {
+    if (sItem.dataset.view === view) sItem.setAttribute('aria-current', 'page');
+    else sItem.removeAttribute('aria-current');
+  }
   if (activeTab) navSlider?.moveTo(activeTab, false);
 
   $('#layout-badge').hidden = !(panelMode === 'expanded' && layoutMode === 'pinboard');
@@ -698,36 +668,42 @@ function renderHome() {
     cards.classList.add(cardSlideDir);
     cardSlideDir = '';
   }
-  $('#collection').textContent = query.trim() ? 'Search results' : 'Your notes';
+  $('#collection').textContent = query.trim() ? 'Search Results' : view === 'Today' ? 'Scheduled' : view;
 
   if (!entries.length) {
+    const emptyWrap = element('div', '', 'empty-state');
     const message = query.trim()
-      ? 'No matching notes.'
+      ? 'No matching notes found.'
       : {
           Today: 'Nothing scheduled for today.',
-          Notes: 'Your notes will appear here.',
+          Notes: 'No notes yet.',
           Archive: 'No archived notes.',
           Trash: 'Trash is empty.'
         }[view];
-    cards.append(element('p', message, 'empty'));
+    emptyWrap.append(element('p', message, 't-subhead t-secondary'));
+    if (!query.trim() && (view === 'Today' || view === 'Notes')) {
+      emptyWrap.append(button('New Note', () => create('Text'), 'btn btn--tinted btn--sm'));
+    }
+    cards.append(emptyWrap);
     enter = false;
     return;
   }
 
   for (const [index, note] of entries.entries()) {
     const entry = element('article', '', 'note-entry');
-    entry.dataset.color = note.color;
+    entry.dataset.color = note.color || 'cream';
 
-    if (note.tape) {
-      entry.append(element('div', '', `washi-tape ${note.tape}`));
-    }
-
-    const card = button('', () => openNote(note, entry), 'card');
+    const card = button('', () => openNote(note, entry), 'card-main');
     card.dataset.noteId = note.id;
 
     const head = element('div', '', 'card-head');
-    head.append(element('strong', note.title || 'Untitled ' + note.type.toLowerCase()));
-    if (note.pinned) head.append(element('span', '✦', 'wax-pin'));
+    const titleWrap = element('div', '', 'card-title-wrap');
+    titleWrap.append(element('span', '', 'color-dot'), element('strong', note.title || 'Untitled ' + note.type.toLowerCase(), 'card-title'));
+    head.append(titleWrap);
+    if (note.pinned) {
+      const pinEl = element('span', 'Pinned', 'pin-indicator');
+      head.append(pinEl);
+    }
     card.append(head);
 
     const details = [note.type];
@@ -735,15 +711,18 @@ function renderHome() {
     if (note.items.length) {
       details.push(`${note.items.filter(item => item.done).length}/${note.items.length} done`);
     }
-    card.append(element('small', details.join('  ·  ')));
+    card.append(element('small', details.join(' · '), 'card-meta'));
 
     const snippet = note.body || (view !== 'Today' ? note.items.find(item => item.text)?.text : '');
     if (snippet) card.append(element('div', snippet, 'card-snippet'));
 
-    if (note.sticker || note.priority || note.labels.length) {
+    if (note.priority || note.labels.length || note.sticker) {
       const badges = element('div', '', 'card-badges');
-      if (note.sticker) badges.append(element('span', note.sticker, 'sticker-stamp'));
-      if (note.priority) badges.append(element('span', note.priority.toUpperCase(), `pill prio-${note.priority}`));
+      if (note.priority) {
+        const prioText = note.priority === 'high' ? '! High' : note.priority === 'med' ? 'Medium' : 'Low';
+        badges.append(element('span', prioText, `pill prio-${note.priority}`));
+      }
+      if (note.sticker) badges.append(element('span', note.sticker, 'pill'));
       for (const lbl of note.labels.slice(0, 4)) badges.append(element('span', '#' + lbl, 'pill'));
       card.append(badges);
     }
@@ -759,37 +738,12 @@ function renderHome() {
 
     entry.append(card);
 
-    // 3D Hand-Tilt + Specular Sheen
-    let tiltRaf = 0;
-    entry.addEventListener('pointermove', e => {
-      if (entry.classList.contains('dragging')) return;
-      const rect = entry.getBoundingClientRect();
-      const px = e.clientX - rect.left;
-      const py = e.clientY - rect.top;
-      if (tiltRaf) cancelAnimationFrame(tiltRaf);
-      tiltRaf = requestAnimationFrame(() => {
-        entry.style.setProperty('--mx', px + 'px');
-        entry.style.setProperty('--my', py + 'px');
-        const nx = px / rect.width - 0.5;
-        const ny = py / rect.height - 0.5;
-        entry.style.setProperty('--rx', (-ny * 5.2).toFixed(2) + 'deg');
-        entry.style.setProperty('--ry', (nx * 6.4).toFixed(2) + 'deg');
-        entry.style.setProperty('--sc', '1.012');
-      });
-    });
-    entry.addEventListener('pointerleave', () => {
-      if (tiltRaf) cancelAnimationFrame(tiltRaf);
-      entry.style.setProperty('--rx', '0deg');
-      entry.style.setProperty('--ry', '0deg');
-      entry.style.setProperty('--sc', '1');
-    });
-
-    // 7-Day Habit Pearl Chain
+    // Accessible 7-Day Habit Row (>= 20px Desktop Targets)
     if (note.habitEnabled) {
       note.habitDates ||= [];
       const row = element('div', '', 'habit-chain');
       const streak = calcStreak(note.habitDates, today);
-      row.append(element('span', streak ? `✦ ${streak}d streak` : '7-day habit', 'habit-label'));
+      row.append(element('span', streak ? `${streak}d streak` : '7-day habit', 'habit-label'));
       const pearls = element('div', '', 'habit-pearls');
       for (const dKey of weekDays) {
         const lit = note.habitDates.includes(dKey);
@@ -799,20 +753,20 @@ function renderHome() {
             note.habitDates = note.habitDates.filter(d => d !== dKey);
           } else {
             note.habitDates.push(dKey);
-            spawnSparkles(pearl);
           }
           changed(note);
           renderHome();
         }, `pearl${lit ? ' lit' : ''}${dKey === today ? ' today' : ''}`);
         pearl.title = dKey === today ? 'Today' : dKey;
-        pearl.setAttribute('aria-label', `Habit ${dKey}`);
+        pearl.setAttribute('aria-pressed', String(lit));
+        pearl.setAttribute('aria-label', `Mark habit ${dKey}`);
         pearls.append(pearl);
       }
       row.append(pearls);
       entry.append(row);
     }
 
-    // Inline Today Checkboxes + Ink Sparkles
+    // Inline Today Checkboxes
     if (view === 'Today' && note.items.length) {
       const active = note.items.filter(item => item.text.trim() && !item.done);
       const preview = element('div', '', 'widget-tasks');
@@ -822,47 +776,44 @@ function renderHome() {
         const task = field(item.text, checkbox);
         checkbox.onchange = () => {
           item.done = checkbox.checked;
-          if (item.done) spawnSparkles(checkbox);
           changed(note);
           task.classList.add('completing');
           setTimeout(() => {
             renderHome();
             cards.querySelector('[data-note-id="' + note.id + '"]')?.focus();
-          }, 230);
+          }, 210);
         };
         preview.append(task);
       }
-      if (active.length > 3) preview.append(element('small', active.length - 3 + ' more in this list'));
+      if (active.length > 3) preview.append(element('small', active.length - 3 + ' more remaining', 't-caption-1 t-secondary'));
       if (preview.childElementCount) entry.append(preview);
     }
 
-    // Focus Timer + Zen Spotlight
+    // Focus Timer
     if (note.status === 'active') {
       const ft = focusTimers.get(note.id) || { remainingSec: 25 * 60, totalSec: 25 * 60, running: false };
       const focusRow = element('div', '', 'card-focus');
       focusRow.dataset.focusNoteId = note.id;
       const clock = element('span', (ft.running ? 'Focusing · ' : 'Focus · ') + formatClock(ft.remainingSec), 'focus-clock');
       const btns = element('div', '', 'focus-btns');
-      const toggle = button(ft.running ? '❚❚' : '▶', e => {
+      const toggle = button(ft.running ? 'Pause' : 'Start', e => {
         e.stopPropagation();
         const cur = focusTimers.get(note.id) || { remainingSec: 25 * 60, totalSec: 25 * 60, running: false };
         if (cur.remainingSec <= 0) cur.remainingSec = cur.totalSec;
         cur.running = !cur.running;
         focusTimers.set(note.id, cur);
         renderHome();
-      });
-      toggle.title = ft.running ? 'Pause focus timer' : 'Start 25m focus session';
-      const zenBtn = button('✦', e => {
+      }, 'btn btn--tinted btn--sm');
+      const zenBtn = button('Focus', e => {
         e.stopPropagation();
         openZen(note);
-      });
-      zenBtn.title = 'Enter Zen Spotlight';
-      const reset = button('↺', e => {
+      }, 'btn btn--plain btn--sm');
+      zenBtn.title = 'Open focus timer view';
+      const reset = button('Reset', e => {
         e.stopPropagation();
         focusTimers.delete(note.id);
         renderHome();
-      });
-      reset.title = 'Reset timer';
+      }, 'btn btn--plain btn--sm');
       btns.append(toggle, zenBtn);
       if (ft.remainingSec < ft.totalSec || ft.running) btns.append(reset);
       const bar = element('div', '', 'focus-bar');
@@ -873,9 +824,33 @@ function renderHome() {
       entry.append(focusRow);
     }
 
-    const wrap = swipable(entry, note, index);
-    wrap.style.setProperty('--tilt', seededTilt(note.id));
+    // Accessible Non-Gesture Action Alternatives (accessibility.md › Mobility)
+    const footerActions = element('div', '', 'card-footer-actions');
+    if (note.status === 'active') {
+      footerActions.append(
+        button('Archive', e => { e.stopPropagation(); moveNote(note, 'archive', 'Archived'); }, 'card-action-btn'),
+        button('Trash', e => { e.stopPropagation(); moveNote(note, 'trash', 'Moved to Trash'); }, 'card-action-btn danger')
+      );
+    } else if (note.status === 'archive') {
+      footerActions.append(
+        button('Restore', e => { e.stopPropagation(); moveNote(note, 'active', 'Restored'); }, 'card-action-btn'),
+        button('Trash', e => { e.stopPropagation(); moveNote(note, 'trash', 'Moved to Trash'); }, 'card-action-btn danger')
+      );
+    } else {
+      footerActions.append(
+        button('Restore', e => { e.stopPropagation(); moveNote(note, 'active', 'Restored'); }, 'card-action-btn'),
+        button('Delete', e => {
+          e.stopPropagation();
+          if (busy || recording || !confirm('Delete this note permanently?')) return;
+          notes = notes.filter(entry => entry.id !== note.id);
+          changed();
+          renderHome();
+        }, 'card-action-btn danger')
+      );
+    }
+    entry.append(footerActions);
 
+    const wrap = swipable(entry, note, index);
     if (panelMode === 'expanded' && layoutMode === 'pinboard' && note.status === 'active') {
       entry.draggable = true;
       entry.ondragstart = e => {
@@ -960,18 +935,14 @@ $('#zen-complete').onclick = () => {
     changed(note);
   }
   focusTimers.delete(zenNoteId);
-  spawnSparkles($('#zen-complete'));
   playBellChime();
   closeZen();
-  toast('Spotlight task completed ✦');
+  toast('Focus task completed');
 };
 
 function create(type) {
   if (loading || recording || busy) return;
-  activeDockType = type;
-  const targetDock = $('#types').querySelector(`button[data-type="${type}"]`);
-  if (targetDock) dockSlider?.moveTo(targetDock, false);
-  closeOrb();
+  closeComposeMenu();
   if (view === 'Trash' || view === 'Archive') view = 'Notes';
   $('#search').value = '';
   const note = {
@@ -1037,24 +1008,27 @@ function renderEditor() {
   const note = current;
   editor.onkeydown = null;
   editor.onpaste = null;
-  const back = button('← Back to notes', homeView, 'back');
+  const headerBar = element('div', '', 'editor-header');
+  const back = button('', homeView, 'btn btn--plain back-btn back');
+  back.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Back</span>';
   back.disabled = Boolean(recording);
-  editor.replaceChildren(back, element('h2', note.type + ' studio'));
+  const doneBtn = button('Done', () => flush().then(homeView), 'btn btn--prominent btn--sm');
+  headerBar.append(back, element('span', note.type + ' Note', 't-headline'), doneBtn);
 
-  const card = element('div', '', 'editor-card');
+  const card = element('div', '', 'card editor-card');
   card.dataset.color = note.color;
-  editor.append(card);
+  editor.replaceChildren(headerBar, card);
 
   const title = input('text', note.title, value => {
     note.title = value;
     changed(note);
   });
   title.className = 'editor-title';
-  title.placeholder = 'Untitled note';
+  title.placeholder = 'Title';
 
   const body = element('textarea');
   body.value = note.body;
-  body.placeholder = 'Write something… (Tip: type #tags anywhere)';
+  body.placeholder = 'Write a note… (type #tags to organize)';
   body.addEventListener('input', () => {
     note.body = body.value;
     const foundTags = [...body.value.matchAll(/(?:^|\s)#([a-z0-9_-]+)/gi)].map(m => m[1].toLowerCase());
@@ -1062,7 +1036,11 @@ function renderEditor() {
     changed(note);
   });
 
-  card.append(field('Title', title), field(note.type === 'Text' ? 'Note' : 'Details', body));
+  const titleLbl = element('label', 'Title', 'editor-field-label');
+  titleLbl.append(title);
+  const bodyLbl = element('label', note.type === 'Text' ? 'Note' : 'Details', 'editor-field-label');
+  bodyLbl.append(body);
+  card.append(titleLbl, bodyLbl);
 
   if (note.type === 'List') checklist(card, note);
   if (note.type === 'Drawing') drawing(card, note);
@@ -1070,64 +1048,55 @@ function renderEditor() {
 
   const metaGrid = element('div', '', 'editor-grid2');
   const prioSelect = element('select');
-  for (const [val, lbl] of [['', 'Normal'], ['high', 'High priority'], ['med', 'Medium priority'], ['low', 'Low priority']]) {
+  for (const [val, lbl] of [['', 'None'], ['high', 'High'], ['med', 'Medium'], ['low', 'Low']]) {
     const opt = element('option', lbl);
     opt.value = val;
     prioSelect.append(opt);
   }
   prioSelect.value = note.priority || '';
   prioSelect.onchange = () => { note.priority = prioSelect.value; changed(note); };
-  metaGrid.append(
-    field('Date', input('date', note.due, value => { note.due = value; changed(note); })),
-    field('Priority', prioSelect)
-  );
 
-  const craftGrid = element('div', '', 'editor-grid2');
-  const stickerSel = element('select');
-  for (const s of stickers) {
-    const opt = element('option', s || 'None');
-    opt.value = s;
-    stickerSel.append(opt);
-  }
-  stickerSel.value = note.sticker || '';
-  stickerSel.onchange = () => { note.sticker = stickerSel.value; changed(note); };
+  const dueField = element('label', 'Due Date', 'editor-field-label');
+  dueField.append(input('date', note.due, value => { note.due = value; changed(note); }));
+  const prioField = element('label', 'Priority', 'editor-field-label');
+  prioField.append(prioSelect);
+  metaGrid.append(dueField, prioField);
 
-  const tapeSel = element('select');
-  for (const [t, lbl] of [['', 'None'], ['washi-gold', 'Gold Washi'], ['washi-rose', 'Rose Washi'], ['washi-sage', 'Sage Washi'], ['washi-ink', 'Ink Stripe']]) {
-    const opt = element('option', lbl);
-    opt.value = t;
-    tapeSel.append(opt);
-  }
-  tapeSel.value = note.tape || '';
-  tapeSel.onchange = () => { note.tape = tapeSel.value; changed(note); };
-  craftGrid.append(field('Sticker stamp', stickerSel), field('Washi tape', tapeSel));
-
-  const habitChk = element('input');
-  habitChk.type = 'checkbox';
-  habitChk.checked = Boolean(note.habitEnabled);
-  habitChk.onchange = () => {
-    note.habitEnabled = habitChk.checked;
+  const habitRow = element('div', '', 'list-row');
+  habitRow.style.padding = '8px 0';
+  const habitCopy = element('span', 'Track 7-Day Habit', 't-subhead');
+  const habitSwitch = button('', () => {
+    note.habitEnabled = !note.habitEnabled;
     note.habitDates ||= [];
+    setSwitch(habitSwitch, note.habitEnabled);
     changed(note);
-  };
-  const habitToggle = element('label', '', 'switch');
-  habitToggle.append(habitChk, document.createTextNode('Track 7-day habit pearl chain'));
+  }, 'switch');
+  habitSwitch.setAttribute('role', 'switch');
+  habitSwitch.setAttribute('aria-label', 'Track 7-Day Habit');
+  setSwitch(habitSwitch, Boolean(note.habitEnabled));
+  habitRow.append(habitCopy, habitSwitch);
 
-  card.append(
-    metaGrid,
-    craftGrid,
-    habitToggle,
-    field(
-      'Labels (comma-separated)',
-      input('text', note.labels.join(', '), value => {
-        note.labels = [...new Set(value.split(',').map(label => label.trim().toLowerCase()).filter(Boolean))];
-        changed(note);
-      })
-    )
+  const tagsField = element('label', 'Tags (comma-separated)', 'editor-field-label');
+  tagsField.append(
+    input('text', note.labels.join(', '), value => {
+      note.labels = [...new Set(value.split(',').map(label => label.trim().toLowerCase()).filter(Boolean))];
+      changed(note);
+    })
   );
 
+  card.append(metaGrid, habitRow, tagsField);
+
+  const swatchColors = {
+    cream: '#8e8e93',
+    mint: '#34c759',
+    lavender: '#af52de',
+    peach: '#ff9500',
+    blue: '#007aff',
+    sage: '#30b0c7',
+    rose: '#ff3b30'
+  };
   const palette = element('div', '', 'palette');
-  palette.setAttribute('aria-label', 'Note color');
+  palette.setAttribute('aria-label', 'Note category color');
   for (const color of colors) {
     const choice = button('', () => {
       note.color = color;
@@ -1136,6 +1105,7 @@ function renderEditor() {
       changed(note);
     });
     choice.dataset.color = color;
+    choice.style.background = swatchColors[color] || '#8e8e93';
     choice.title = color;
     choice.setAttribute('aria-label', color);
     choice.setAttribute('aria-pressed', color === note.color);
@@ -1151,25 +1121,25 @@ function renderEditor() {
     homeView();
   };
   if (note.status === 'active') {
-    const pin = button(note.pinned ? 'Unpin' : 'Pin note', () => {
+    const pin = button(note.pinned ? 'Unpin Note' : 'Pin Note', () => {
       note.pinned = !note.pinned;
-      pin.textContent = note.pinned ? 'Unpin' : 'Pin note';
+      pin.textContent = note.pinned ? 'Unpin Note' : 'Pin Note';
       changed(note);
-    });
-    actions.append(pin, button('Archive', () => move('archive')));
+    }, 'btn btn--tinted btn--sm');
+    actions.append(pin, button('Archive', () => move('archive'), 'btn btn--tinted btn--sm'));
   } else {
-    actions.append(button('Restore to Notes', () => { view = 'Notes'; move('active'); }));
+    actions.append(button('Restore Note', () => { view = 'Notes'; move('active'); }, 'btn btn--tinted btn--sm'));
   }
-  actions.append(button('Export artwork', () => exportArtwork(note)));
-  if (note.status !== 'trash') actions.append(button('Move to Trash', () => move('trash')));
+  actions.append(button('Export Image…', () => exportArtwork(note), 'btn btn--tinted btn--sm'));
+  if (note.status !== 'trash') actions.append(button('Move to Trash', () => move('trash'), 'btn btn--tinted btn--sm'));
   else {
     actions.append(
-      button('Delete permanently', () => {
-        if (busy || recording || !confirm('Permanently delete this note?')) return;
+      button('Delete Permanently', () => {
+        if (busy || recording || !confirm('Delete this note permanently?')) return;
         notes = notes.filter(entry => entry.id !== note.id);
         changed();
         homeView();
-      })
+      }, 'btn btn--destructive btn--sm')
     );
   }
   editor.append(actions);
@@ -1222,7 +1192,6 @@ function checklist(card, note) {
       check.setAttribute('aria-label', 'Mark item ' + (item.done ? 'incomplete' : 'complete'));
       check.onchange = () => {
         item.done = check.checked;
-        if (item.done) spawnSparkles(check);
         changed(note);
         draw();
       };
@@ -1244,13 +1213,13 @@ function checklist(card, note) {
       };
       if (item === focusItem) focus = text;
 
-      const remove = button('×', () => { note.items.splice(index, 1); changed(note); draw(); });
+      const remove = button('×', () => { note.items.splice(index, 1); changed(note); draw(); }, 'btn btn--plain btn--sm');
       remove.title = 'Remove task';
       row.append(grip, check, text, remove);
       (item.done ? complete : active).append(row);
     });
 
-    region.append(active, button('+ Add task', add, 'checklist-add'));
+    region.append(active, button('Add Item', add, 'btn btn--tinted btn--sm checklist-add'));
     if (doneCount) region.append(complete);
     focus?.focus();
   }
@@ -1289,7 +1258,7 @@ function drawing(card, note) {
   let loadingImage = true;
 
   const controls = element('div', '', 'draw-tools');
-  const color = input('color', '#740b27', () => {});
+  const color = input('color', '#007aff', () => {});
   color.setAttribute('aria-label', 'Ink color');
 
   const tool = element('select');
@@ -1539,8 +1508,8 @@ function drawWaveformBars(canvas, peaks, progress = 0) {
   const count = peaks.length;
   const gap = w / count;
   const barW = Math.max(2, gap * 0.58);
-  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#740b27';
-  const muted = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim() || '#886';
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#007aff';
+  const muted = getComputedStyle(document.documentElement).getPropertyValue('--label-2').trim() || '#8e8e93';
 
   for (let i = 0; i < count; i++) {
     const amp = Math.max(0.1, peaks[i]);
@@ -1729,13 +1698,13 @@ function audio(card, note) {
           };
           recorder.start();
           status('Recording voice tape…');
-          start.replaceWith(button('■ Stop recording', () => { if (recorder?.state === 'recording') recorder.stop(); }, 'primary'));
+          start.replaceWith(button('Stop Recording', () => { if (recorder?.state === 'recording') recorder.stop(); }, 'btn btn--destructive'));
         } catch {
           release();
           status('Microphone unavailable. Check Windows microphone access.', true);
         }
       },
-      'primary'
+      'btn btn--prominent'
     );
     region.append(start);
   }
@@ -1751,11 +1720,11 @@ async function exportArtwork(note) {
   ctx.fillStyle = tintMap[note.color] || '#fbf7f2';
   ctx.fillRect(0, 0, c.width, c.height);
 
-  ctx.strokeStyle = 'rgba(116, 11, 39, 0.18)';
+  ctx.strokeStyle = 'rgba(0, 122, 255, 0.22)';
   ctx.lineWidth = 4;
   ctx.strokeRect(42, 42, c.width - 84, c.height - 84);
 
-  ctx.fillStyle = '#740b27';
+  ctx.fillStyle = '#0062ce';
   ctx.font = '700 26px "Segoe UI", sans-serif';
   ctx.fillText((note.type + (note.due ? '  ·  ' + note.due : '')).toUpperCase(), 92, 128);
 
@@ -1813,7 +1782,7 @@ async function exportArtwork(note) {
 
   ctx.fillStyle = '#705561';
   ctx.font = '600 22px "Cascadia Mono", Consolas, monospace';
-  ctx.fillText('DAYDESK ATELIER  ·  ' + [note.sticker, ...note.labels.map(l => '#' + l)].filter(Boolean).join(' '), 92, c.height - 92);
+  ctx.fillText('DAYDESK  ·  ' + [note.sticker, ...note.labels.map(l => '#' + l)].filter(Boolean).join(' '), 92, c.height - 92);
 
   const slug = (note.title || 'daydesk-note').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32);
   try {
@@ -1823,16 +1792,20 @@ async function exportArtwork(note) {
   }
 }
 
-function toast(text, undo) {
+function toast(text, undo, isError = false) {
   const node = $('#toast');
   clearTimeout(toastTimer);
+  node.classList.toggle('error', Boolean(isError));
   node.replaceChildren(element('span', text));
-  if (undo) node.append(button('Undo', () => { undo(); node.hidden = true; }));
+  if (undo) node.append(button('Undo', () => { undo(); node.hidden = true; }, 'btn btn--tinted btn--sm'));
+  const dismiss = button('✕', () => { node.hidden = true; }, 'toast-dismiss');
+  dismiss.setAttribute('aria-label', 'Dismiss notification');
+  node.append(dismiss);
   node.hidden = false;
   node.classList.remove('show');
   void node.offsetWidth;
   node.classList.add('show');
-  toastTimer = setTimeout(() => { node.hidden = true; }, 5000);
+  toastTimer = setTimeout(() => { node.hidden = true; }, undo || isError ? 8000 : 4500);
 }
 
 function moveNote(note, next, label) {
@@ -1874,7 +1847,7 @@ function swipable(entry, note, index) {
   };
 
   entry.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || busy || recording || event.target.closest('input, label, .card-focus, .habit-chain')) return;
+    if (event.button !== 0 || busy || recording || event.target.closest('input, label, .card-focus, .habit-chain, .card-footer-actions')) return;
     x0 = event.clientX;
     y0 = event.clientY;
     id = event.pointerId;
@@ -1951,117 +1924,49 @@ $('#quick-form').onsubmit = e => {
   q.value = '';
 };
 
-// ===== 4-Petal Radial Orb =====
-const orb = $('#radial-orb');
-const petalsWrap = $('#radial-petals');
-for (const [i, [label, type, tx, ty]] of [
-  ['≡ Text', 'Text', -8, -46],
-  ['✓ List', 'List', -64, -36],
-  ['✎ Ink', 'Drawing', -86, 2],
-  ['◉ Voice', 'Audio', -60, 42]
-].entries()) {
-  const p = button(label, () => create(type), 'petal');
-  p.style.setProperty('--pi', String(i));
-  p.style.setProperty('--tx', tx + 'px');
-  p.style.setProperty('--ty', ty + 'px');
-  petalsWrap.append(p);
-}
-function closeOrb() {
-  orb.classList.remove('open');
-  $('#orb-trigger').setAttribute('aria-expanded', 'false');
-}
-$('#orb-trigger').onclick = e => {
-  e.stopPropagation();
-  const next = !orb.classList.contains('open');
-  orb.classList.toggle('open', next);
-  $('#orb-trigger').setAttribute('aria-expanded', String(next));
-};
-document.addEventListener('click', e => { if (!orb.contains(e.target)) closeOrb(); });
-
-// ===== Visual Theme Swatches, Accent Dots & Typography Studio =====
-const themeCatalog = [
-  ['liquid-glass', 'Liquid Glass', 'linear-gradient(135deg,#4ac8ff,#1b467a)', '#223046', '#8ae4ff'],
-  ['circadian', 'Circadian Sky', 'linear-gradient(135deg,#8f2144,#360c1b)', '#fbf7f5', '#740b27'],
-  ['burgundy-light', 'Crimson Paper', 'linear-gradient(135deg,#740b27,#2b0210)', '#ffffff', '#740b27'],
-  ['velvet-dark', 'Velvet Gold', 'linear-gradient(135deg,#7f1234,#1e0310)', '#22121c', '#e6ba74'],
-  ['botanical', 'Botanical Ink', 'linear-gradient(135deg,#194d40,#092425)', '#f1f6f3', '#1c5b4a'],
-  ['kraft', 'Warm Kraft', 'linear-gradient(135deg,#742b13,#331208)', '#e9d9c4', '#8f3918'],
-  ['neon-glass', 'Neon Glass', 'linear-gradient(135deg,#2f1257,#0a091f)', '#17122b', '#00c8f5'],
-  ['retro-editorial', 'Retro Print', 'linear-gradient(135deg,#2b2724,#12100f)', '#f4efe4', '#b82318']
+// ===== Compose Menu & Sidebar Create Items =====
+const composeDefs = [
+  ['New Note', 'Text', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>'],
+  ['New Checklist', 'List', '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m9 12 2 2 4-4"/></svg>'],
+  ['New Sketch', 'Drawing', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'],
+  ['New Voice Memo', 'Audio', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>']
 ];
+const composeBtn = $('#compose-btn');
+const composeMenu = $('#compose-menu');
+const sideCreateEl = $('#sidebar-create');
 
-const accentCatalog = [
-  ['default', 'Theme default', 'linear-gradient(135deg,#740b27,#c98a3c)'],
-  ['rose-gold', 'Rose Gold', '#b84a68'],
-  ['emerald', 'Emerald', '#197558'],
-  ['cobalt', 'Cobalt', '#2758c4'],
-  ['amber', 'Amber', '#c47616'],
-  ['obsidian', 'Obsidian', '#3d3846']
-];
+for (const [label, type, iconSvg] of composeDefs) {
+  const mItem = button('', () => create(type), 'compose-item');
+  mItem.setAttribute('role', 'menuitem');
+  mItem.innerHTML = iconSvg;
+  mItem.append(element('span', label));
+  composeMenu?.append(mItem);
 
-const fontCatalog = [
-  ['editorial', 'Editorial'],
-  ['handwritten', 'Handwritten'],
-  ['modern', 'Modern']
-];
-
-function applyStudioPrefs(themeId, accentId, fontId, persist = true) {
-  activeTheme = themeId || 'liquid-glass';
-  activeAccent = accentId || 'default';
-  activeFont = fontId || 'editorial';
-  document.documentElement.dataset.theme = activeTheme;
-  document.documentElement.dataset.accent = activeAccent;
-  document.documentElement.dataset.font = activeFont;
-  localStorage.setItem('appearance', activeTheme);
-  localStorage.setItem('accent', activeAccent);
-  localStorage.setItem('fontStyle', activeFont);
-
-  for (const el of $('#theme-grid').children) el.setAttribute('aria-checked', String(el.dataset.id === activeTheme));
-  for (const el of $('#accent-grid').children) el.setAttribute('aria-checked', String(el.dataset.id === activeAccent));
-  let activeFontChip = null;
-  for (const el of $('#font-grid').querySelectorAll('button[data-id]')) {
-    const match = el.dataset.id === activeFont;
-    el.setAttribute('aria-checked', String(match));
-    if (match) activeFontChip = el;
+  if (sideCreateEl) {
+    const sItem = button('', () => create(type), 'sidebar-item');
+    sItem.innerHTML = iconSvg;
+    sItem.append(element('span', label));
+    sideCreateEl.append(sItem);
   }
-  fontSlider?.moveTo(activeFontChip, !persist);
-
-  if (persist) api.setUiPrefs(layoutMode, activeTheme, activeAccent, activeFont);
 }
 
-for (const [id, name, heroGrad, bg, dot] of themeCatalog) {
-  const sw = button('', () => applyStudioPrefs(id, activeAccent, activeFont), 'theme-swatch');
-  sw.dataset.id = id;
-  sw.setAttribute('role', 'radio');
-  sw.style.background = bg;
-  const bar = element('div', '', 'swatch-preview');
-  bar.style.background = heroGrad;
-  const dotEl = element('span', '', 'swatch-dot');
-  dotEl.style.background = dot;
-  bar.append(dotEl);
-  const lbl = element('span', name, 'swatch-name');
-  lbl.style.color = id === 'liquid-glass' || id === 'velvet-dark' || id === 'neon-glass' ? '#fff' : '#1b1116';
-  sw.append(bar, lbl);
-  $('#theme-grid').append(sw);
+function closeComposeMenu() {
+  if (!composeMenu) return;
+  composeMenu.hidden = true;
+  composeBtn?.setAttribute('aria-expanded', 'false');
 }
 
-for (const [id, title, swatchColor] of accentCatalog) {
-  const dot = button('', () => applyStudioPrefs(activeTheme, id, activeFont), 'accent-dot');
-  dot.dataset.id = id;
-  dot.title = title;
-  dot.setAttribute('aria-label', title);
-  dot.setAttribute('role', 'radio');
-  dot.style.background = swatchColor;
-  $('#accent-grid').append(dot);
-}
-
-fontSlider = createGlassSlider($('#font-grid'), 'chip-slider');
-for (const [id, label] of fontCatalog) {
-  const chip = button(label, () => applyStudioPrefs(activeTheme, activeAccent, id));
-  chip.dataset.id = id;
-  chip.setAttribute('role', 'radio');
-  $('#font-grid').append(chip);
-}
+composeBtn?.addEventListener('click', e => {
+  e.stopPropagation();
+  const nextHidden = !composeMenu.hidden;
+  composeMenu.hidden = nextHidden;
+  composeBtn.setAttribute('aria-expanded', String(!nextHidden));
+});
+document.addEventListener('click', e => {
+  if (composeMenu && !composeMenu.hidden && !composeMenu.contains(e.target) && !composeBtn?.contains(e.target)) {
+    closeComposeMenu();
+  }
+});
 
 // ===== Command Palette (Ctrl+K) =====
 const palette = $('#palette');
@@ -2074,33 +1979,27 @@ const go = name => () => selectView(name);
 async function applyPanelMode(mode) { if (!loading && !busy) displayPanel(await api.panelMode(mode)); }
 
 const commands = [
-  ['New text note', () => create('Text')],
-  ['New checklist', () => create('List')],
-  ['New calligraphic drawing', () => create('Drawing')],
-  ['New voice tape', () => create('Audio')],
-  ['Go to Today', go('Today')],
-  ['Go to Notes', go('Notes')],
-  ['Go to Archive', go('Archive')],
-  ['Go to Trash', go('Trash')],
-  ['Panel: Peek strip', () => applyPanelMode('peek')],
-  ['Panel: Compact widget', () => applyPanelMode('compact')],
-  ['Panel: Expanded studio', () => applyPanelMode('expanded')],
-  ['Toggle Pinboard / Stream layout', () => $('#layout-toggle').click()],
-  ['Toggle Screen-edge Ribbon mode', () => $('#ribbon-pref').click()],
-  ['Lock / unlock position', () => $('#lock-pref').click()],
-  ['Theme: Liquid Glass', () => applyStudioPrefs('liquid-glass', activeAccent, activeFont)],
-  ['Theme: Circadian Sky', () => applyStudioPrefs('circadian', activeAccent, activeFont)],
-  ['Theme: Velvet Gold', () => applyStudioPrefs('velvet-dark', activeAccent, activeFont)],
-  ['Theme: Warm Kraft Paper', () => applyStudioPrefs('kraft', activeAccent, activeFont)],
-  ['Theme: Neon Glass', () => applyStudioPrefs('neon-glass', activeAccent, activeFont)],
-  ['Theme: Retro Print', () => applyStudioPrefs('retro-editorial', activeAccent, activeFont)],
-  ['Cozy Sound: Soft Rain', () => setAmbientMode('rain')],
-  ['Cozy Sound: Fireplace', () => setAmbientMode('fire')],
-  ['Cozy Sound: Off', () => setAmbientMode('off')],
-  ['Open Atelier settings', () => { if (!loading && !recording && !busy) show(preferences); }],
-  ['Export backup', () => $('#export').click()],
-  ['Restore backup', () => $('#restore').click()],
-  ['Check for updates', () => api.checkUpdates()]
+  ['New Note', () => create('Text')],
+  ['New Checklist', () => create('List')],
+  ['New Sketch', () => create('Drawing')],
+  ['New Voice Memo', () => create('Audio')],
+  ['Show Today', go('Today')],
+  ['Show Notes', go('Notes')],
+  ['Show Archive', go('Archive')],
+  ['Show Trash', go('Trash')],
+  ['Window Size: Peek', () => applyPanelMode('peek')],
+  ['Window Size: Compact', () => applyPanelMode('compact')],
+  ['Window Size: Expanded', () => applyPanelMode('expanded')],
+  ['Toggle Stream / Pinboard', () => $('#layout-toggle').click()],
+  ['Toggle Screen-Edge Hide', () => $('#ribbon-pref').click()],
+  ['Lock / Unlock Position', () => $('#lock-pref').click()],
+  ['Focus Audio: Rain', () => setAmbientMode('rain')],
+  ['Focus Audio: Fire', () => setAmbientMode('fire')],
+  ['Focus Audio: Off', () => setAmbientMode('off')],
+  ['Open Settings', () => { if (!loading && !recording && !busy) show(preferences); }],
+  ['Export Backup…', () => $('#export').click()],
+  ['Restore Backup…', () => $('#restore').click()],
+  ['Check for Updates…', () => api.checkUpdates()]
 ];
 
 function paintChoices() {
@@ -2145,7 +2044,7 @@ function paintChoices() {
 
 function openPalette() {
   if (loading) return;
-  closeOrb();
+  closeComposeMenu();
   palette.hidden = false;
   cmd.value = '';
   picked = 0;
@@ -2168,51 +2067,32 @@ palette.onmousedown = event => { if (event.target === palette) closePalette(); }
 $('#cmdk').onclick = openPalette;
 
 window.addEventListener('keydown', event => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+  const mod = event.ctrlKey || event.metaKey;
+  if (mod && event.key.toLowerCase() === 'k') {
     event.preventDefault();
     if (palette.hidden) openPalette(); else closePalette();
+  } else if (mod && ['1', '2', '3', '4'].includes(event.key) && palette.hidden) {
+    event.preventDefault();
+    selectView(viewNames[Number(event.key) - 1]);
+  } else if (mod && event.key.toLowerCase() === 'n' && palette.hidden && !recording && !busy) {
+    event.preventDefault();
+    create('Text');
   } else if (event.key === 'Escape' && palette.hidden) {
     if (zenNoteId) closeZen();
-    else if (orb.classList.contains('open')) closeOrb();
+    else if (composeMenu && !composeMenu.hidden) closeComposeMenu();
     else if (!editor.hidden || !preferences.hidden) homeView();
-  } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !editor.hidden) {
+  } else if (mod && event.key === 'Enter' && !editor.hidden) {
     event.preventDefault();
     flush().then(homeView);
   }
 });
 
 $('#search').oninput = renderHome;
-$('#settings').onclick = () => { if (!loading && !recording && !busy) { closeOrb(); show(preferences); } };
+const openPrefs = () => { if (!loading && !recording && !busy) { closeComposeMenu(); show(preferences); } };
+$('#settings').onclick = openPrefs;
+$('#sidebar-settings')?.addEventListener('click', openPrefs);
 $('[data-home]').onclick = homeView;
 $('#minimize-btn').onclick = () => api.minimize();
-
-const typeIcons = [
-  '<svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h9"/></svg>',
-  '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m9 12 2 2 4-4"/></svg>',
-  '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
-  '<svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/></svg>'
-];
-const typesEl = $('#types');
-dockSlider = createGlassSlider(typesEl, 'dock-slider');
-for (const [index, type] of types.entries()) {
-  const capture = button('', () => create(type));
-  capture.dataset.type = type;
-  const glyph = element('b');
-  glyph.setAttribute('aria-hidden', 'true');
-  glyph.innerHTML = typeIcons[index];
-  capture.append(glyph, document.createTextNode(type));
-  capture.addEventListener('pointerenter', () => dockSlider?.moveTo(capture, false));
-  capture.addEventListener('focusin', () => dockSlider?.moveTo(capture, false));
-  typesEl.append(capture);
-}
-typesEl.addEventListener('pointerleave', () => {
-  const rest = typesEl.querySelector(`button[data-type="${activeDockType}"]`);
-  dockSlider?.moveTo(rest, false);
-});
-requestAnimationFrame(() => {
-  dockSlider?.moveTo(typesEl.querySelector(`button[data-type="${activeDockType}"]`), true);
-  ambientSlider?.moveTo($('#ambient-modes').querySelector('button[aria-pressed="true"]'), true);
-});
 
 const panelSize = $('#panel-size');
 const panelIcons = {
@@ -2223,12 +2103,13 @@ const panelIcons = {
 function displayPanel(mode) {
   panelMode = mode;
   document.body.dataset.panel = mode;
-  const labels = { peek: 'Compact mode', compact: 'Expand studio', expanded: 'Peek strip' };
+  const labels = { peek: 'Compact size', compact: 'Expanded size', expanded: 'Peek strip' };
   panelSize.innerHTML = panelIcons[mode] || panelIcons.compact;
   panelSize.title = 'Switch to ' + (labels[mode] || 'next size');
   panelSize.setAttribute('aria-label', panelSize.title);
   $('#layout-toggle').hidden = mode !== 'expanded';
-  $('#radial-orb').hidden = home.hidden || mode === 'peek';
+  const dockShell = $('#dock-shell');
+  if (dockShell) dockShell.hidden = home.hidden || mode === 'peek';
   if (!loading && !home.hidden) renderHome();
   requestAnimationFrame(() => syncAllSliders(true));
 }
@@ -2249,51 +2130,33 @@ panelSize.onclick = async () => {
 function displayLock(next) {
   locked = Boolean(next);
   document.body.dataset.locked = String(locked);
-  const btn = $('#lock-pos');
-  if (btn) {
-    btn.setAttribute('aria-pressed', String(locked));
-    btn.title = locked ? 'Unlock widget position' : 'Lock widget position';
-  }
-  $('#lock-pref').checked = locked;
-  for (const el of document.querySelectorAll('.bar, .brand, .brand > *')) {
+  setSwitch($('#lock-pref'), locked);
+  for (const el of document.querySelectorAll('.toolbar, .toolbar-brand, .toolbar-brand > *, .sidebar-brand, .sidebar-brand-copy')) {
     if (locked) el.removeAttribute('data-tauri-drag-region');
     else el.setAttribute('data-tauri-drag-region', '');
   }
 }
 
-if ($('#lock-pos')) {
-  $('#lock-pos').onclick = async () => {
-    try { displayLock(await api.setLocked(!locked)); status(locked ? 'Widget position locked' : 'Widget unlocked'); }
-    catch (error) { status(error?.message || String(error), true); }
-  };
-}
-$('#lock-pref').onchange = async e => {
-  try { displayLock(await api.setLocked(e.target.checked)); }
-  catch (error) { e.target.checked = locked; status(error?.message || String(error), true); }
+$('#lock-pref').onclick = async () => {
+  const next = !locked;
+  try { displayLock(await api.setLocked(next)); }
+  catch (error) { setSwitch($('#lock-pref'), locked); status(error?.message || String(error), true); }
 };
 
 // ===== Screen-Edge Ribbon Hover Behavior =====
 function displayEdgeDock(enabled) {
   edgeDock = Boolean(enabled);
-  $('#ribbon-btn')?.setAttribute('aria-pressed', String(edgeDock));
-  $('#ribbon-pref').checked = edgeDock;
+  setSwitch($('#ribbon-pref'), edgeDock);
   if (!edgeDock) {
     document.body.dataset.ribbon = 'open';
     $('#ribbon-handle').hidden = true;
   }
 }
 
-if ($('#ribbon-btn')) {
-  $('#ribbon-btn').onclick = async () => {
-    try {
-      displayEdgeDock(await api.setEdgeDock(!edgeDock));
-      status(edgeDock ? 'Screen-edge ribbon enabled' : 'Screen-edge ribbon off');
-    } catch (err) { status(err?.message || String(err), true); }
-  };
-}
-$('#ribbon-pref').onchange = async e => {
-  try { displayEdgeDock(await api.setEdgeDock(e.target.checked)); }
-  catch (err) { e.target.checked = edgeDock; status(err?.message || String(err), true); }
+$('#ribbon-pref').onclick = async () => {
+  const next = !edgeDock;
+  try { displayEdgeDock(await api.setEdgeDock(next)); }
+  catch (err) { setSwitch($('#ribbon-pref'), edgeDock); status(err?.message || String(err), true); }
 };
 $('#ribbon-handle').onclick = () => api.setRibbonOpen(true);
 
@@ -2306,34 +2169,46 @@ document.documentElement.addEventListener('pointerleave', () => {
   clearTimeout(ribbonCollapseTimer);
   ribbonCollapseTimer = setTimeout(() => {
     const activeTag = document.activeElement?.tagName;
-    if (!recording && !busy && palette.hidden && $('#ambient-pop').hidden && !zenNoteId && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+    if (!recording && !busy && palette.hidden && $('#ambient-pop').hidden && composeMenu.hidden && !zenNoteId && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
       api.setRibbonOpen(false);
     }
   }, 450);
 });
 
+const layoutSeg = $('#layout-seg');
+layoutSlider = createGlassSlider(layoutSeg, 'seg-slider');
 function displayLayout(mode) {
   layoutMode = mode === 'pinboard' ? 'pinboard' : 'stream';
   document.body.dataset.layout = layoutMode;
-  $('#layout-mode').value = layoutMode;
   $('#layout-toggle').setAttribute('aria-pressed', String(layoutMode === 'pinboard'));
+  $('#layout-toggle').textContent = layoutMode === 'pinboard' ? 'Stream' : 'Pinboard';
+  let activeSeg = null;
+  for (const btn of layoutSeg?.querySelectorAll('button[data-layout-opt]') || []) {
+    const match = btn.dataset.layoutOpt === layoutMode;
+    btn.setAttribute('aria-pressed', String(match));
+    if (match) activeSeg = btn;
+  }
+  layoutSlider?.moveTo(activeSeg, false);
   if (!loading && !home.hidden) renderHome();
 }
 
+layoutSeg?.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-layout-opt]');
+  if (!btn) return;
+  displayLayout(btn.dataset.layoutOpt);
+  api.setUiPrefs(layoutMode, activeTheme, activeAccent, activeFont);
+});
 $('#layout-toggle').onclick = () => {
   const next = layoutMode === 'pinboard' ? 'stream' : 'pinboard';
   displayLayout(next);
   api.setUiPrefs(next, activeTheme, activeAccent, activeFont);
 };
-$('#layout-mode').onchange = e => {
-  displayLayout(e.target.value);
-  api.setUiPrefs(layoutMode, activeTheme, activeAccent, activeFont);
-};
 
-$('#startup').onchange = async event => {
-  const checked = event.target.checked;
-  try { await api.startup(checked); status('Startup preference saved'); }
-  catch (error) { event.target.checked = !checked; status(error?.message || String(error), true); }
+$('#startup').onclick = async () => {
+  const next = !getSwitch($('#startup'));
+  setSwitch($('#startup'), next);
+  try { await api.startup(next); status('Launch setting saved'); }
+  catch (error) { setSwitch($('#startup'), !next); status(error?.message || String(error), true); }
 };
 
 for (const mode of ['export', 'restore']) {
@@ -2394,18 +2269,15 @@ api
   .then(data => {
     notes = data.notes || [];
     if (data.glass) document.documentElement.dataset.glass = 'true';
-    $('#ver-pill').textContent = 'v' + (data.version || '2.3.0');
-    applyStudioPrefs(
-      data.theme || localStorage.getItem('appearance') || 'liquid-glass',
-      data.accent || localStorage.getItem('accent') || 'default',
-      data.fontStyle || localStorage.getItem('fontStyle') || 'editorial',
-      false
-    );
+    if (!tauriInvoke && (data.theme === 'light' || data.theme === 'dark')) {
+      document.documentElement.dataset.theme = data.theme;
+    }
+    $('#ver-pill').textContent = 'v' + (data.version || '3.0.0');
     displayLayout(data.layoutMode || 'stream');
     displayLock(Boolean(data.locked));
     displayEdgeDock(Boolean(data.edgeDock));
     displayPanel(data.panelMode || 'compact');
-    $('#startup').checked = data.startup !== false;
+    setSwitch($('#startup'), data.startup !== false);
     loading = false;
     updateClock();
     renderHome();
@@ -2414,7 +2286,7 @@ api
   })
   .catch(error => status(error?.message || String(error), true));
 
-// 1-second timer tick for live clock, card focus & Zen Spotlight + 30s circadian refresh
+// 1-second timer tick for live clock, card focus & Zen Spotlight + 30s date refresh
 updateClock();
 let tickCount = 0;
 setInterval(() => {
