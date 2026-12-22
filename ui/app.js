@@ -26,11 +26,15 @@ const api = {
           panelMode: 'compact',
           locked: false,
           layoutMode: 'stream',
-          theme: new URLSearchParams(location.search).get('scheme') || 'auto',
+          theme: (() => {
+            const qs = new URLSearchParams(location.search).get('scheme');
+            if (qs === 'light' || qs === 'dark' || qs === 'auto') return qs;
+            try { return localStorage.getItem('daydesk.theme') || 'auto'; } catch { return 'auto'; }
+          })(),
           accent: 'default',
           fontStyle: 'editorial',
           edgeDock: false,
-          version: '3.0.0'
+          version: '3.0.1'
         }),
   save: data => (tauriInvoke ? tauriInvoke('save_notes', { payload: data }) : Promise.resolve(data.notes)),
   saveMedia: (noteId, slot, ext, dataUrlStr) =>
@@ -61,7 +65,10 @@ const api = {
   setUiPrefs: (layoutMode, theme, accent, fontStyle) =>
     tauriInvoke
       ? tauriInvoke('set_ui_prefs', { prefs: { layoutMode, theme, accent, fontStyle } })
-      : Promise.resolve(),
+      : (() => {
+          try { localStorage.setItem('daydesk.theme', theme); } catch {}
+          return Promise.resolve();
+        })(),
   minimize: () => (tauriInvoke ? tauriInvoke('minimize_to_tray') : undefined),
   backup: mode =>
     tauriInvoke
@@ -1991,6 +1998,10 @@ const commands = [
   ['Window Size: Compact', () => applyPanelMode('compact')],
   ['Window Size: Expanded', () => applyPanelMode('expanded')],
   ['Toggle Stream / Pinboard', () => $('#layout-toggle').click()],
+  ['Toggle Dark / Light Mode', () => $('#theme-btn')?.click()],
+  ['Appearance: Auto (System)', () => applyTheme('auto', true)],
+  ['Appearance: Light Mode', () => applyTheme('light', true)],
+  ['Appearance: Dark Mode', () => applyTheme('dark', true)],
   ['Toggle Screen-Edge Hide', () => $('#ribbon-pref').click()],
   ['Lock / Unlock Position', () => $('#lock-pref').click()],
   ['Focus Audio: Rain', () => setAmbientMode('rain')],
@@ -2175,6 +2186,67 @@ document.documentElement.addEventListener('pointerleave', () => {
   }, 450);
 });
 
+const themeBtn = $('#theme-btn');
+const themeSeg = $('#theme-seg');
+const themeHint = $('#theme-hint');
+const themeSlider = createGlassSlider(themeSeg, 'seg-slider');
+const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+const themeIcons = {
+  moon: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>'
+};
+
+function normalizeTheme(mode) {
+  return mode === 'light' || mode === 'dark' ? mode : 'auto';
+}
+function isResolvedDark(mode = activeTheme) {
+  return mode === 'dark' || (mode === 'auto' && darkMedia.matches);
+}
+function applyTheme(mode, persist = false) {
+  activeTheme = normalizeTheme(mode);
+  if (activeTheme === 'light' || activeTheme === 'dark') {
+    document.documentElement.dataset.theme = activeTheme;
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+  const resolvedDark = isResolvedDark(activeTheme);
+  if (themeBtn) {
+    themeBtn.innerHTML = resolvedDark ? themeIcons.sun : themeIcons.moon;
+    themeBtn.setAttribute('aria-pressed', String(resolvedDark));
+    const label = resolvedDark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+    themeBtn.title = label;
+    themeBtn.setAttribute('aria-label', label);
+  }
+  if (themeHint) {
+    themeHint.textContent =
+      activeTheme === 'dark'
+        ? 'Always Dark'
+        : activeTheme === 'light'
+          ? 'Always Light'
+          : `Auto (${resolvedDark ? 'Dark' : 'Light'} via system)`;
+  }
+  let activeSeg = null;
+  for (const btn of themeSeg?.querySelectorAll('button[data-theme-opt]') || []) {
+    const match = btn.dataset.themeOpt === activeTheme;
+    btn.setAttribute('aria-pressed', String(match));
+    if (match) activeSeg = btn;
+  }
+  themeSlider?.moveTo(activeSeg, false);
+  if (persist) api.setUiPrefs(layoutMode, activeTheme, activeAccent, activeFont);
+}
+
+themeBtn?.addEventListener('click', () => {
+  applyTheme(isResolvedDark(activeTheme) ? 'light' : 'dark', true);
+});
+themeSeg?.addEventListener('click', e => {
+  const btn = e.target.closest('button[data-theme-opt]');
+  if (!btn) return;
+  applyTheme(btn.dataset.themeOpt, true);
+});
+darkMedia.addEventListener?.('change', () => {
+  if (activeTheme === 'auto') applyTheme('auto', false);
+});
+
 const layoutSeg = $('#layout-seg');
 layoutSlider = createGlassSlider(layoutSeg, 'seg-slider');
 function displayLayout(mode) {
@@ -2269,10 +2341,8 @@ api
   .then(data => {
     notes = data.notes || [];
     if (data.glass) document.documentElement.dataset.glass = 'true';
-    if (!tauriInvoke && (data.theme === 'light' || data.theme === 'dark')) {
-      document.documentElement.dataset.theme = data.theme;
-    }
-    $('#ver-pill').textContent = 'v' + (data.version || '3.0.0');
+    $('#ver-pill').textContent = 'v' + (data.version || '3.0.1');
+    applyTheme(data.theme || 'auto', false);
     displayLayout(data.layoutMode || 'stream');
     displayLock(Boolean(data.locked));
     displayEdgeDock(Boolean(data.edgeDock));

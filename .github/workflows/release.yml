@@ -112,7 +112,7 @@ jobs:
           } else {
             gh release create "$tag" "$exe" "installer/latest.yml" `
               --title "Daydesk Notes $tag" `
-              --notes "Daydesk Notes v${ver} — Ground-up Apple Human Interface Guidelines redesign: strict two-layer Liquid Glass functional chrome with scroll-edge fade, system-adaptive Light & Dark semantic palette (WCAG >= 4.5:1 verified), Mac sidebar + narrow floating tab-bar size classes, accessible 11pt+ typography, glanceable widget day/clock header, single prominent Compose action, grouped iOS 26 settings switches, and custom Apple squircle icon." `
+              --notes "Daydesk Notes v${ver} — Apple HIG Liquid Glass redesign with one-click Dark Mode toggle in the toolbar, Appearance switcher (Auto / Light / Dark) in Settings, Command Palette theme shortcuts, system-adaptive contrast (WCAG >= 4.5:1), Mac sidebar + narrow floating tab-bar size classes, and live clocks." `
               --latest
           }
           if ($LASTEXITCODE -ne 0) {

@@ -51,6 +51,9 @@
         </div>
 
         <div class="toolbar-actions">
+          <button id="theme-btn" class="tool-btn" type="button" aria-label="Switch to Dark Mode" title="Switch to Dark Mode" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
           <button id="ambient-btn" class="tool-btn vinyl-icon" type="button" aria-label="Focus Audio" title="Focus Audio" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
           </button>
@@ -144,6 +147,21 @@
             <h1 class="t-title-1 heading-bold">Settings</h1>
           </div>
 
+          <p class="list-section-header">Appearance</p>
+          <div class="list">
+            <div class="list-row">
+              <div class="row-copy">
+                <span class="t-subhead">Theme</span>
+                <span class="t-caption-1 t-secondary" id="theme-hint">Follows system appearance</span>
+              </div>
+              <div class="segmented segmented--3" id="theme-seg" role="group" aria-label="Appearance mode">
+                <button type="button" data-theme-opt="auto" aria-pressed="true">Auto</button>
+                <button type="button" data-theme-opt="light" aria-pressed="false">Light</button>
+                <button type="button" data-theme-opt="dark" aria-pressed="false">Dark</button>
+              </div>
+            </div>
+          </div>
+
           <p class="list-section-header">Widget Layout</p>
           <div class="list">
             <div class="list-row">
@@ -188,7 +206,7 @@
             <button id="check-updates" class="list-row" type="button">
               <span class="t-subhead">Check for Updates…</span>
               <span class="row-trailing">
-                <span class="t-footnote t-secondary" id="ver-pill">v3.0.0</span>
+                <span class="t-footnote t-secondary" id="ver-pill">v3.0.1</span>
                 <span class="chevron" aria-hidden="true">›</span>
               </span>
             </button>
