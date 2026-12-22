@@ -38,6 +38,14 @@ pub struct Note {
     pub backdrop: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<i64>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sticker: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tape: String,
+    #[serde(default)]
+    pub habit_enabled: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub habit_dates: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,6 +73,9 @@ pub struct Settings {
     pub locked: Option<bool>,
     pub layout_mode: Option<String>,
     pub theme: Option<String>,
+    pub accent: Option<String>,
+    pub font_style: Option<String>,
+    pub edge_dock: Option<bool>,
 }
 
 pub fn user_data_dir(app: &AppHandle) -> PathBuf {
@@ -178,6 +189,9 @@ pub fn validate_notes_file(file: &NotesFile) -> Result<(), String> {
             return Err("This file is not a valid Daydesk backup.".into());
         }
         if !note.updated.is_finite() || !valid_due(&note.due) {
+            return Err("This file is not a valid Daydesk backup.".into());
+        }
+        if !note.habit_dates.iter().all(|d| !d.is_empty() && valid_due(d)) {
             return Err("This file is not a valid Daydesk backup.".into());
         }
         if !valid_media_field(&note.image, "image")

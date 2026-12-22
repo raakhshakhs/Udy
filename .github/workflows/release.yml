@@ -110,6 +110,6 @@ jobs:
           } else {
             gh release create "$tag" "$exe" "installer/latest.yml" `
               --title "Daydesk Notes $tag" `
-              --notes "Lightweight Rust + WebView2 build with Atelier themes, live animations, calligraphic canvas, studio tape recorder, focus timers, and pinboard collage mode." `
+              --notes "v$ver: Lightweight Rust + WebView2 Atelier Studio with 7 visual themes, living sky banner, 3D card tilt, washi tape & stickers, ink sparkles, cassette reels, offline focus sounds, Zen Spotlight, 7-day habit pearls, and screen-edge ribbon mode." `
               --latest
           }

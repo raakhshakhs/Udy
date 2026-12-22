@@ -1,18 +1,16 @@
-# Daydesk Notes (v2.0.0 — Rust + WebView2 Atelier Edition)
+# Daydesk Notes (v2.1.0 — Rust + WebView2 Atelier Edition)
 
-Daydesk Notes is an ultra-lightweight (~6 MB) Windows desktop widget for offline notes, daily tasks, calligraphic sketches, and studio voice memos—built in **Rust** (`Tauri v2` + native Win32 desktop pinning & Windows 11 Acrylic).
+Daydesk Notes is an ultra-lightweight (~2 MB installer) Windows desktop widget for offline notes, daily tasks, calligraphic sketches, habits, and studio voice memos—built in **Rust** (`Tauri v2` + native Win32 desktop pinning & Windows 11 Acrylic).
 
-## Highlights in v2.0.0
+## Highlights in v2.1.0
 
-* **Rust + WebView2 Architecture**: Replaces the ~405 MB Electron/Chromium runtime with a single lightweight binary using Windows' built-in WebView2 and event-driven Win32 `SetWinEventHook` desktop pinning (0% idle polling CPU).
-* **Zero-Lag Media Storage**: Drawings and audio recordings offload cleanly to `%APPDATA%\Daydesk Notes\media\` while keeping `notes.json` compact and portable across upgrades and backups.
-* **Atelier Living Themes & Motion**:
-  * **Circadian Atelier** (time-reactive dawn / daylight / golden / velvet palettes with live daylight solar arc & completion ring), plus **Crimson Parchment**, **Velvet Nocturne**, and **Botanical Blueprint**.
-  * Tactile paper grain, cursor-tracking ambient card sheen, wax-seal pin badges, and spring choreography.
+* **Rust + WebView2 Architecture**: Single lightweight binary using Windows' built-in WebView2 and event-driven Win32 `SetWinEventHook` desktop pinning (0% idle polling CPU).
+* **Hyper-Creative Tactile UI**:
+  * **7 Visual Theme Swatches** (*Circadian Sky* with live clouds/stars/sunbeams, *Crimson Paper*, *Velvet Gold*, *Botanical Ink*, *Warm Kraft*, *Neon Glass*, *Retro Print*), **6 Accent Ink Dots**, and **3 Typography Feels** (*Editorial*, *Handwritten*, *Modern*).
+  * **3D Card Hand-Tilt**, **Washi Tape Strips**, **Sticker Stamps**, **Folded Corners**, **3D Wax Seals**, **Card Unfold Editor Transitions**, and **Ink Sparkle Bursts**.
 * **Creative Studio Features**:
-  * **3 Panel Modes + Lock Position**: Peek Strip, Compact Widget, and Expanded Studio (with **Stream** or **Desk Pinboard** collage layout + drag reordering).
-  * **Inline Smart Capture & Command Palette (`Ctrl+K`)**: Parse `#tags`, `!high`/`!med`/`!low` priorities, and natural dates (`today`, `tomorrow`, `friday`).
-  * **4-Petal Radial Capture Orb**, **Calligraphic Velocity-Sensitive Sketch Canvas** (with Vellum/Dots/Ruled/Blueprint backdrops), **Studio Tape-Strip Audio Recorder** (live oscilloscope + waveform scrub + `1x/1.5x/2x`), **Inline 25m Focus Timers**, **Daily Rollover Banner**, and **Art Postcard PNG Export**.
+  * **Screen-Edge Ribbon Mode** (auto-hides on the right monitor edge and glides out on hover), **Peek / Compact / Expanded** modes, **Desk Pinboard** collage with drag reordering, and **Position Lock**.
+  * **Offline Cozy Focus Sounds** (procedural Web Audio *Rain*, *Fireplace*, and *Surf*), **Zen Spotlight Mode** with breathing hourglass ring, **7-Day Habit Pearl Chains**, **Spinning Cassette Reels** on voice notes, **Calligraphic Canvas**, and **PNG Art Postcard Export**.
 
 ## Installing or Updating
 

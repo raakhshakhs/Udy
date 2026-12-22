@@ -43,6 +43,23 @@ mod imp {
         }
     }
 
+    pub fn set_topmost(window: &WebviewWindow, topmost: bool) {
+        if let Some(hwnd) = hwnd_from_window(window) {
+            let z = if topmost { -1isize } else { -2isize } as HWND;
+            unsafe {
+                SetWindowPos(
+                    hwnd,
+                    z,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
+                );
+            }
+        }
+    }
+
     pub fn lower_window(window: &WebviewWindow) {
         if let Some(hwnd) = hwnd_from_window(window) {
             unsafe {
@@ -270,6 +287,7 @@ mod imp {
 #[cfg(not(target_os = "windows"))]
 mod imp {
     use super::*;
+    pub fn set_topmost(_window: &WebviewWindow, _topmost: bool) {}
     pub fn lower_window(_window: &WebviewWindow) {}
     pub fn show_inactive(window: &WebviewWindow) {
         let _ = window.show();
@@ -287,4 +305,7 @@ mod imp {
     }
 }
 
-pub use imp::{apply_window_material, install_desktop_hook, lower_window, set_startup, show_inactive};
+pub use imp::{
+    apply_window_material, install_desktop_hook, lower_window, set_startup, set_topmost,
+    show_inactive,
+};

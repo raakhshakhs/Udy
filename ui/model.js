@@ -3,10 +3,22 @@
   const colors = ['cream', 'mint', 'lavender', 'peach', 'blue', 'sage', 'rose'];
   const priorities = ['', 'low', 'med', 'high'];
   const backdrops = ['vellum', 'dots', 'ruled', 'blueprint'];
+  const tapes = ['', 'washi-gold', 'washi-rose', 'washi-sage', 'washi-ink'];
+  const stickers = ['', '💡 Idea', '🔥 Urgent', '☕ Break', '✦ Win', '🎨 Art', '📌 Note'];
 
   function dateKey(date) {
     const pad = value => String(value).padStart(2, '0');
     return [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join('-');
+  }
+
+  function lastNDays(count, now = new Date()) {
+    const days = [];
+    for (let i = count - 1; i >= 0; i--) {
+      const d = new Date(now.getTime());
+      d.setDate(d.getDate() - i);
+      days.push(dateKey(d));
+    }
+    return days;
   }
 
   function isOverdue(note, today) {
@@ -29,6 +41,7 @@
       note.title,
       note.body,
       note.priority || '',
+      note.sticker || '',
       ...note.labels,
       ...note.items.map(item => item.text)
     ]
@@ -89,6 +102,7 @@
 
   function validate(data) {
     const isText = value => typeof value === 'string';
+    const isDate = value => isText(value) && (value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value));
     const isMedia = (value, type) =>
       isText(value) &&
       (value === '' ||
@@ -106,11 +120,13 @@
       ['active', 'archive', 'trash'].includes(note.status) &&
       typeof note.pinned === 'boolean' &&
       Number.isFinite(note.updated) &&
-      (note.due === '' || /^\d{4}-\d{2}-\d{2}$/.test(note.due)) &&
+      isDate(note.due) &&
       Array.isArray(note.labels) &&
       note.labels.every(isText) &&
       Array.isArray(note.items) &&
       note.items.every(item => item && isText(item.text) && typeof item.done === 'boolean') &&
+      (note.habitDates == null ||
+        (Array.isArray(note.habitDates) && note.habitDates.every(d => isText(d) && /^\d{4}-\d{2}-\d{2}$/.test(d)))) &&
       isMedia(note.image, 'image') &&
       isMedia(note.imageBase ?? '', 'image') &&
       isMedia(note.audio, 'audio');
@@ -131,7 +147,10 @@
     colors,
     priorities,
     backdrops,
+    tapes,
+    stickers,
     dateKey,
+    lastNDays,
     isOverdue,
     matches,
     dueFrom,

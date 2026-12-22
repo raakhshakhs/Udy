@@ -2,9 +2,10 @@ const $ = selector => document.querySelector(selector);
 const {
   types,
   colors,
-  priorities,
-  backdrops,
+  tapes,
+  stickers,
   dateKey,
+  lastNDays,
   isOverdue,
   matches,
   parseQuickCapture
@@ -26,7 +27,10 @@ const api = {
           locked: false,
           layoutMode: 'stream',
           theme: localStorage.getItem('appearance') || 'circadian',
-          version: '2.0.0'
+          accent: localStorage.getItem('accent') || 'default',
+          fontStyle: localStorage.getItem('fontStyle') || 'editorial',
+          edgeDock: false,
+          version: '2.1.0'
         }),
   save: data => (tauriInvoke ? tauriInvoke('save_notes', { payload: data }) : Promise.resolve(data.notes)),
   saveMedia: (noteId, slot, ext, dataUrlStr) =>
@@ -51,9 +55,13 @@ const api = {
   },
   panelMode: mode => (tauriInvoke ? tauriInvoke('set_panel_mode', { mode }) : Promise.resolve(mode)),
   setLocked: locked => (tauriInvoke ? tauriInvoke('set_locked', { locked }) : Promise.resolve(locked)),
+  setEdgeDock: enabled => (tauriInvoke ? tauriInvoke('set_edge_dock', { enabled }) : Promise.resolve(enabled)),
+  setRibbonOpen: open => (tauriInvoke ? tauriInvoke('set_ribbon_open', { open }) : undefined),
   startup: enabled => (tauriInvoke ? tauriInvoke('set_startup', { enabled }) : Promise.resolve()),
-  setUiPrefs: (layoutMode, theme) =>
-    tauriInvoke ? tauriInvoke('set_ui_prefs', { prefs: { layoutMode, theme } }) : Promise.resolve(),
+  setUiPrefs: (layoutMode, theme, accent, fontStyle) =>
+    tauriInvoke
+      ? tauriInvoke('set_ui_prefs', { prefs: { layoutMode, theme, accent, fontStyle } })
+      : Promise.resolve(),
   minimize: () => (tauriInvoke ? tauriInvoke('minimize_to_tray') : undefined),
   backup: mode =>
     tauriInvoke
@@ -94,9 +102,14 @@ let toastTimer;
 let panelMode = 'compact';
 let layoutMode = 'stream';
 let locked = false;
+let edgeDock = false;
+let ribbonCollapseTimer;
+let activeTheme = 'circadian';
+let activeAccent = 'default';
+let activeFont = 'editorial';
+let zenNoteId = null;
 
-const focusTimers = new Map(); // noteId -> { remainingSec, totalSec, running }
-
+const focusTimers = new Map();
 const home = $('#home');
 const editor = $('#editor');
 const preferences = $('#preferences');
@@ -121,6 +134,156 @@ function status(text, error = false) {
   el.classList.toggle('error', error);
 }
 
+// ===== Offline Procedural Cozy Focus Audio Engine =====
+const ambient = {
+  mode: 'off',
+  volume: 0.38,
+  ctx: null,
+  gain: null,
+  source: null,
+  lfo: null
+};
+
+function stopAmbient() {
+  try {
+    ambient.source?.stop();
+    ambient.lfo?.stop();
+  } catch {}
+  ambient.source = null;
+  ambient.lfo = null;
+}
+
+function setAmbientMode(mode) {
+  ambient.mode = mode;
+  for (const b of $('#ambient-modes').children) {
+    b.setAttribute('aria-pressed', String(b.dataset.sound === mode));
+  }
+  const btn = $('#ambient-btn');
+  const active = mode !== 'off';
+  btn.setAttribute('aria-pressed', String(active));
+  btn.classList.toggle('spinning', active);
+  stopAmbient();
+  if (!active) return;
+
+  try {
+    if (!ambient.ctx) {
+      ambient.ctx = new AudioContext();
+      ambient.gain = ambient.ctx.createGain();
+      ambient.gain.gain.value = ambient.volume * 0.42;
+      ambient.gain.connect(ambient.ctx.destination);
+    }
+    if (ambient.ctx.state === 'suspended') ambient.ctx.resume();
+
+    const ctx = ambient.ctx;
+    const len = ctx.sampleRate * 3;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+
+    if (mode === 'brown') {
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        last = (last + 0.02 * white) / 1.02;
+        data[i] = last * 3.2;
+      }
+    } else if (mode === 'rain') {
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + w * 0.029;
+        b1 = 0.985 * b1 + w * 0.032;
+        b2 = 0.95 * b2 + w * 0.048;
+        data[i] = (b0 + b1 + b2 + w * 0.12) * 0.36;
+      }
+    } else if (mode === 'fire') {
+      let low = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        low = (low + 0.015 * w) / 1.015;
+        const crackle = Math.random() < 0.0018 ? (Math.random() * 2 - 1) * 0.85 : 0;
+        data[i] = low * 2.5 + crackle;
+      }
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    if (mode === 'brown') {
+      filter.type = 'lowpass';
+      filter.frequency.value = 320;
+      src.connect(filter);
+      filter.connect(ambient.gain);
+    } else if (mode === 'rain') {
+      filter.type = 'bandpass';
+      filter.frequency.value = 1150;
+      filter.Q.value = 0.55;
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      lfo.frequency.value = 0.16;
+      lfoGain.gain.value = 260;
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+      lfo.start();
+      ambient.lfo = lfo;
+      src.connect(filter);
+      filter.connect(ambient.gain);
+    } else {
+      filter.type = 'lowpass';
+      filter.frequency.value = 1900;
+      src.connect(filter);
+      filter.connect(ambient.gain);
+    }
+    src.start();
+    ambient.source = src;
+  } catch {
+    status('Could not initialize cozy audio.', true);
+  }
+}
+
+$('#ambient-btn').onclick = e => {
+  e.stopPropagation();
+  $('#ambient-pop').hidden = !$('#ambient-pop').hidden;
+};
+$('#ambient-modes').onclick = e => {
+  const btn = e.target.closest('button[data-sound]');
+  if (btn) setAmbientMode(btn.dataset.sound);
+};
+$('#ambient-vol').oninput = e => {
+  ambient.volume = Number(e.target.value) / 100;
+  if (ambient.gain && ambient.ctx) {
+    ambient.gain.gain.setTargetAtTime(ambient.volume * 0.42, ambient.ctx.currentTime, 0.05);
+  }
+};
+document.addEventListener('click', e => {
+  const pop = $('#ambient-pop');
+  if (!pop.hidden && !pop.contains(e.target) && e.target !== $('#ambient-btn')) {
+    pop.hidden = true;
+  }
+});
+
+// ===== Ink Sparkle Burst & Harmonic Chime =====
+function spawnSparkles(target) {
+  if (!target || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = target.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const palette = ['var(--accent)', '#e6ba74', '#ff8fb1', '#ffffff'];
+  for (let i = 0; i < 10; i++) {
+    const dot = element('span', '', 'sparkle');
+    const ang = (Math.PI * 2 * i) / 10 + Math.random() * 0.35;
+    const dist = 16 + Math.random() * 24;
+    dot.style.left = cx - 3 + 'px';
+    dot.style.top = cy - 3 + 'px';
+    dot.style.background = palette[i % palette.length];
+    dot.style.setProperty('--sx', Math.cos(ang) * dist + 'px');
+    dot.style.setProperty('--sy', Math.sin(ang) * dist + 'px');
+    document.body.append(dot);
+    setTimeout(() => dot.remove(), 550);
+  }
+}
+
 function playBellChime() {
   try {
     const ctx = new AudioContext();
@@ -142,9 +305,7 @@ function playBellChime() {
       osc.stop(now + dur + 0.05);
     }
     setTimeout(() => ctx.close(), 1600);
-  } catch {
-    // Ignore audio context restriction
-  }
+  } catch {}
 }
 
 function syncCircadian() {
@@ -156,11 +317,11 @@ function syncCircadian() {
   else if (h >= 17 && h < 20.5) tod = 'golden';
   document.documentElement.dataset.tod = tod;
 
-  // Map 6:00..21:00 along quadratic Bezier M 14 48 Q 140 -6 266 48
+  // Map 6:00..21:00 along quadratic Bezier M 18 92 Q 160 8 302 92
   const t = Math.max(0, Math.min(1, (h - 6) / 15));
   const mt = 1 - t;
-  const x = mt * mt * 14 + 2 * mt * t * 140 + t * t * 266;
-  const y = mt * mt * 48 + 2 * mt * t * -6 + t * t * 48;
+  const x = mt * mt * 18 + 2 * mt * t * 160 + t * t * 302;
+  const y = mt * mt * 92 + 2 * mt * t * 8 + t * t * 92;
   $('#solar-orb')?.setAttribute('cx', x.toFixed(1));
   $('#solar-orb')?.setAttribute('cy', y.toFixed(1));
   $('#solar-halo')?.setAttribute('cx', x.toFixed(1));
@@ -203,6 +364,7 @@ function show(section) {
 function homeView() {
   if (recording || busy) return;
   current = undefined;
+  editor.classList.remove('unfolding');
   show(home);
   enter = true;
   renderHome();
@@ -218,6 +380,20 @@ function formatClock(secs) {
   const m = String(Math.floor(secs / 60)).padStart(2, '0');
   const s = String(secs % 60).padStart(2, '0');
   return `${m}:${s}`;
+}
+
+function calcStreak(habitDates, today) {
+  const set = new Set(habitDates || []);
+  let streak = 0;
+  const d = new Date();
+  if (!set.has(today)) d.setDate(d.getDate() - 1);
+  for (let i = 0; i < 60; i++) {
+    const key = dateKey(d);
+    if (!set.has(key)) break;
+    streak++;
+    d.setDate(d.getDate() - 1);
+  }
+  return streak;
 }
 
 function sortNotes(list) {
@@ -253,7 +429,6 @@ function updateHero(entries, today) {
       : `${entries.length} ${entries.length === 1 ? 'note' : 'notes'}`;
   $('#done-stamp').hidden = !allDone;
 
-  // Peek next open task
   const peek = $('#peek-next');
   if (panelMode === 'peek') {
     const todayEntries = notes.filter(n => matches(n, 'Today', '', today));
@@ -303,6 +478,7 @@ function renderRollover(today) {
 function renderHome() {
   syncCircadian();
   const today = dateKey(new Date());
+  const weekDays = lastNDays(7);
   const query = $('#search').value;
   const entries = sortNotes(notes.filter(note => matches(note, view, query, today)));
   updateHero(entries, today);
@@ -341,7 +517,14 @@ function renderHome() {
   }
 
   for (const [index, note] of entries.entries()) {
-    const card = button('', () => openNote(note), 'card');
+    const entry = element('article', '', 'note-entry');
+    entry.dataset.color = note.color;
+
+    if (note.tape) {
+      entry.append(element('div', '', `washi-tape ${note.tape}`));
+    }
+
+    const card = button('', () => openNote(note, entry), 'card');
     card.dataset.noteId = note.id;
 
     const head = element('div', '', 'card-head');
@@ -359,15 +542,11 @@ function renderHome() {
     const snippet = note.body || (view !== 'Today' ? note.items.find(item => item.text)?.text : '');
     if (snippet) card.append(element('div', snippet, 'card-snippet'));
 
-    if (note.priority || note.labels.length) {
+    if (note.sticker || note.priority || note.labels.length) {
       const badges = element('div', '', 'card-badges');
-      if (note.priority) {
-        const pr = element('span', note.priority.toUpperCase(), `pill prio-${note.priority}`);
-        badges.append(pr);
-      }
-      for (const lbl of note.labels.slice(0, 4)) {
-        badges.append(element('span', '#' + lbl, 'pill'));
-      }
+      if (note.sticker) badges.append(element('span', note.sticker, 'sticker-stamp'));
+      if (note.priority) badges.append(element('span', note.priority.toUpperCase(), `pill prio-${note.priority}`));
+      for (const lbl of note.labels.slice(0, 4)) badges.append(element('span', '#' + lbl, 'pill'));
       card.append(badges);
     }
 
@@ -375,27 +554,67 @@ function renderHome() {
       const frame = element('div', '', 'polaroid');
       const img = element('img');
       img.alt = 'Drawing preview';
-      resolveMedia(note.image)
-        .then(src => {
-          if (src) img.src = src;
-        })
-        .catch(() => {});
+      resolveMedia(note.image).then(src => { if (src) img.src = src; }).catch(() => {});
       frame.append(img);
       card.append(frame);
     }
 
-    const entry = element('article', '', 'note-entry');
-    entry.dataset.color = note.color;
     entry.append(card);
 
-    // Ambient cursor sheen tracking
+    // 3D Hand-Tilt + Specular Sheen
+    let tiltRaf = 0;
     entry.addEventListener('pointermove', e => {
+      if (entry.classList.contains('dragging')) return;
       const rect = entry.getBoundingClientRect();
-      entry.style.setProperty('--mx', e.clientX - rect.left + 'px');
-      entry.style.setProperty('--my', e.clientY - rect.top + 'px');
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      if (tiltRaf) cancelAnimationFrame(tiltRaf);
+      tiltRaf = requestAnimationFrame(() => {
+        entry.style.setProperty('--mx', px + 'px');
+        entry.style.setProperty('--my', py + 'px');
+        const nx = px / rect.width - 0.5;
+        const ny = py / rect.height - 0.5;
+        entry.style.setProperty('--rx', (-ny * 5.2).toFixed(2) + 'deg');
+        entry.style.setProperty('--ry', (nx * 6.4).toFixed(2) + 'deg');
+        entry.style.setProperty('--sc', '1.012');
+      });
+    });
+    entry.addEventListener('pointerleave', () => {
+      if (tiltRaf) cancelAnimationFrame(tiltRaf);
+      entry.style.setProperty('--rx', '0deg');
+      entry.style.setProperty('--ry', '0deg');
+      entry.style.setProperty('--sc', '1');
     });
 
-    // Inline Today checklist completion
+    // 7-Day Habit Pearl Chain
+    if (note.habitEnabled) {
+      note.habitDates ||= [];
+      const row = element('div', '', 'habit-chain');
+      const streak = calcStreak(note.habitDates, today);
+      row.append(element('span', streak ? `✦ ${streak}d streak` : '7-day habit', 'habit-label'));
+      const pearls = element('div', '', 'habit-pearls');
+      for (const dKey of weekDays) {
+        const lit = note.habitDates.includes(dKey);
+        const pearl = button('', e => {
+          e.stopPropagation();
+          if (note.habitDates.includes(dKey)) {
+            note.habitDates = note.habitDates.filter(d => d !== dKey);
+          } else {
+            note.habitDates.push(dKey);
+            spawnSparkles(pearl);
+          }
+          changed(note);
+          renderHome();
+        }, `pearl${lit ? ' lit' : ''}${dKey === today ? ' today' : ''}`);
+        pearl.title = dKey === today ? 'Today' : dKey;
+        pearl.setAttribute('aria-label', `Habit ${dKey}`);
+        pearls.append(pearl);
+      }
+      row.append(pearls);
+      entry.append(row);
+    }
+
+    // Inline Today Checkboxes + Ink Sparkles
     if (view === 'Today' && note.items.length) {
       const active = note.items.filter(item => item.text.trim() && !item.done);
       const preview = element('div', '', 'widget-tasks');
@@ -405,12 +624,13 @@ function renderHome() {
         const task = field(item.text, checkbox);
         checkbox.onchange = () => {
           item.done = checkbox.checked;
+          if (item.done) spawnSparkles(checkbox);
           changed(note);
           task.classList.add('completing');
           setTimeout(() => {
             renderHome();
             cards.querySelector('[data-note-id="' + note.id + '"]')?.focus();
-          }, 220);
+          }, 230);
         };
         preview.append(task);
       }
@@ -418,7 +638,7 @@ function renderHome() {
       if (preview.childElementCount) entry.append(preview);
     }
 
-    // Inline Focus Timer Strip on active Today/Notes cards
+    // Focus Timer + Zen Spotlight
     if (note.status === 'active') {
       const ft = focusTimers.get(note.id) || { remainingSec: 25 * 60, totalSec: 25 * 60, running: false };
       const focusRow = element('div', '', 'card-focus');
@@ -434,18 +654,22 @@ function renderHome() {
         renderHome();
       });
       toggle.title = ft.running ? 'Pause focus timer' : 'Start 25m focus session';
+      const zenBtn = button('✦', e => {
+        e.stopPropagation();
+        openZen(note);
+      });
+      zenBtn.title = 'Enter Zen Spotlight';
       const reset = button('↺', e => {
         e.stopPropagation();
         focusTimers.delete(note.id);
         renderHome();
       });
       reset.title = 'Reset timer';
-      btns.append(toggle);
+      btns.append(toggle, zenBtn);
       if (ft.remainingSec < ft.totalSec || ft.running) btns.append(reset);
       const bar = element('div', '', 'focus-bar');
       const fill = element('div', '', 'focus-fill');
-      const pct = ((ft.totalSec - ft.remainingSec) / ft.totalSec) * 100;
-      fill.style.width = pct.toFixed(1) + '%';
+      fill.style.width = (((ft.totalSec - ft.remainingSec) / ft.totalSec) * 100).toFixed(1) + '%';
       bar.append(fill);
       focusRow.append(clock, btns, bar);
       entry.append(focusRow);
@@ -454,7 +678,6 @@ function renderHome() {
     const wrap = swipable(entry, note, index);
     wrap.style.setProperty('--tilt', seededTilt(note.id));
 
-    // Pinboard drag-to-reorder
     if (panelMode === 'expanded' && layoutMode === 'pinboard' && note.status === 'active') {
       entry.draggable = true;
       entry.ondragstart = e => {
@@ -484,11 +707,66 @@ function renderHome() {
         renderHome();
       };
     }
-
     cards.append(wrap);
   }
   enter = false;
 }
+
+// ===== Zen Spotlight Mode =====
+function syncZen() {
+  if (!zenNoteId) return;
+  const note = notes.find(n => n.id === zenNoteId);
+  if (!note) return closeZen();
+  const ft = focusTimers.get(zenNoteId) || { remainingSec: 25 * 60, totalSec: 25 * 60, running: true };
+  $('#zen-title').textContent = note.title || 'Untitled ' + note.type.toLowerCase();
+  $('#zen-time').textContent = formatClock(ft.remainingSec);
+  $('#zen-toggle').textContent = ft.running ? 'Pause' : 'Resume';
+  const circ = 314.16;
+  const prog = circ * (1 - ft.remainingSec / ft.totalSec);
+  $('#zen-progress').style.strokeDashoffset = String(prog);
+}
+
+function openZen(note) {
+  zenNoteId = note.id;
+  const cur = focusTimers.get(note.id) || { remainingSec: 25 * 60, totalSec: 25 * 60, running: true };
+  if (cur.remainingSec <= 0) cur.remainingSec = cur.totalSec;
+  cur.running = true;
+  focusTimers.set(note.id, cur);
+  $('#zen-overlay').hidden = false;
+  syncZen();
+}
+
+function closeZen() {
+  zenNoteId = null;
+  $('#zen-overlay').hidden = true;
+  if (!home.hidden) renderHome();
+}
+
+$('#zen-toggle').onclick = () => {
+  if (!zenNoteId) return;
+  const cur = focusTimers.get(zenNoteId);
+  if (cur) cur.running = !cur.running;
+  syncZen();
+};
+$('#zen-exit').onclick = closeZen;
+$('#zen-complete').onclick = () => {
+  if (!zenNoteId) return;
+  const note = notes.find(n => n.id === zenNoteId);
+  if (note) {
+    if (note.items.length) note.items.forEach(i => { i.done = true; });
+    if (note.habitEnabled) {
+      const t = dateKey(new Date());
+      note.habitDates ||= [];
+      if (!note.habitDates.includes(t)) note.habitDates.push(t);
+    }
+    changed(note);
+  }
+  focusTimers.delete(zenNoteId);
+  spawnSparkles($('#zen-complete'));
+  playBellChime();
+  closeZen();
+  toast('Spotlight task completed ✦');
+};
 
 function create(type) {
   if (loading || recording || busy) return;
@@ -511,7 +789,11 @@ function create(type) {
     audio: '',
     updated: Date.now(),
     priority: '',
-    backdrop: 'vellum'
+    backdrop: 'vellum',
+    sticker: '',
+    tape: '',
+    habitEnabled: false,
+    habitDates: []
   };
   notes.push(note);
   changed(note);
@@ -520,9 +802,19 @@ function create(type) {
   else $('.editor-title')?.focus();
 }
 
-function openNote(note) {
+function openNote(note, sourceEl) {
   current = note;
+  if (sourceEl) {
+    const r = sourceEl.getBoundingClientRect();
+    const pct = Math.max(15, Math.min(85, ((r.top + r.height / 2) / window.innerHeight) * 100));
+    editor.style.setProperty('--unfold-y', pct.toFixed(0) + '%');
+  } else {
+    editor.style.setProperty('--unfold-y', '35%');
+  }
   renderEditor();
+  editor.classList.remove('unfolding');
+  void editor.offsetWidth;
+  editor.classList.add('unfolding');
   show(editor);
 }
 
@@ -564,11 +856,8 @@ function renderEditor() {
   body.placeholder = 'Write something… (Tip: type #tags anywhere)';
   body.addEventListener('input', () => {
     note.body = body.value;
-    // Sync inline #tags seamlessly
     const foundTags = [...body.value.matchAll(/(?:^|\s)#([a-z0-9_-]+)/gi)].map(m => m[1].toLowerCase());
-    if (foundTags.length) {
-      note.labels = [...new Set([...note.labels, ...foundTags])];
-    }
+    if (foundTags.length) note.labels = [...new Set([...note.labels, ...foundTags])];
     changed(note);
   });
 
@@ -580,28 +869,53 @@ function renderEditor() {
 
   const metaGrid = element('div', '', 'editor-grid2');
   const prioSelect = element('select');
-  for (const [val, lbl] of [
-    ['', 'Normal'],
-    ['high', 'High priority'],
-    ['med', 'Medium priority'],
-    ['low', 'Low priority']
-  ]) {
+  for (const [val, lbl] of [['', 'Normal'], ['high', 'High priority'], ['med', 'Medium priority'], ['low', 'Low priority']]) {
     const opt = element('option', lbl);
     opt.value = val;
     prioSelect.append(opt);
   }
   prioSelect.value = note.priority || '';
-  prioSelect.onchange = () => {
-    note.priority = prioSelect.value;
-    changed(note);
-  };
+  prioSelect.onchange = () => { note.priority = prioSelect.value; changed(note); };
   metaGrid.append(
     field('Date', input('date', note.due, value => { note.due = value; changed(note); })),
     field('Priority', prioSelect)
   );
 
+  const craftGrid = element('div', '', 'editor-grid2');
+  const stickerSel = element('select');
+  for (const s of stickers) {
+    const opt = element('option', s || 'None');
+    opt.value = s;
+    stickerSel.append(opt);
+  }
+  stickerSel.value = note.sticker || '';
+  stickerSel.onchange = () => { note.sticker = stickerSel.value; changed(note); };
+
+  const tapeSel = element('select');
+  for (const [t, lbl] of [['', 'None'], ['washi-gold', 'Gold Washi'], ['washi-rose', 'Rose Washi'], ['washi-sage', 'Sage Washi'], ['washi-ink', 'Ink Stripe']]) {
+    const opt = element('option', lbl);
+    opt.value = t;
+    tapeSel.append(opt);
+  }
+  tapeSel.value = note.tape || '';
+  tapeSel.onchange = () => { note.tape = tapeSel.value; changed(note); };
+  craftGrid.append(field('Sticker stamp', stickerSel), field('Washi tape', tapeSel));
+
+  const habitChk = element('input');
+  habitChk.type = 'checkbox';
+  habitChk.checked = Boolean(note.habitEnabled);
+  habitChk.onchange = () => {
+    note.habitEnabled = habitChk.checked;
+    note.habitDates ||= [];
+    changed(note);
+  };
+  const habitToggle = element('label', '', 'switch');
+  habitToggle.append(habitChk, document.createTextNode('Track 7-day habit pearl chain'));
+
   card.append(
     metaGrid,
+    craftGrid,
+    habitToggle,
     field(
       'Labels (comma-separated)',
       input('text', note.labels.join(', '), value => {
@@ -645,14 +959,9 @@ function renderEditor() {
   } else {
     actions.append(button('Restore to Notes', () => { view = 'Notes'; move('active'); }));
   }
-
-  actions.append(
-    button('Export artwork', () => exportArtwork(note))
-  );
-
-  if (note.status !== 'trash') {
-    actions.append(button('Move to Trash', () => move('trash')));
-  } else {
+  actions.append(button('Export artwork', () => exportArtwork(note)));
+  if (note.status !== 'trash') actions.append(button('Move to Trash', () => move('trash')));
+  else {
     actions.append(
       button('Delete permanently', () => {
         if (busy || recording || !confirm('Permanently delete this note?')) return;
@@ -681,9 +990,7 @@ function checklist(card, note) {
     region.replaceChildren(element('h2', 'Checklist'));
     const complete = element('details');
     complete.open = expanded;
-    complete.addEventListener('toggle', () => {
-      expanded = complete.open;
-    });
+    complete.addEventListener('toggle', () => { expanded = complete.open; });
     const doneCount = note.items.filter(item => item.done).length;
     complete.append(element('summary', `Completed (${doneCount})`));
     const active = element('div');
@@ -693,10 +1000,7 @@ function checklist(card, note) {
       const row = element('div', '', item.done ? 'item done' : 'item');
       row.draggable = true;
       row.ondragstart = e => e.dataTransfer.setData('text/plain', String(index));
-      row.ondragover = e => {
-        e.preventDefault();
-        row.classList.add('drag-over');
-      };
+      row.ondragover = e => { e.preventDefault(); row.classList.add('drag-over'); };
       row.ondragleave = () => row.classList.remove('drag-over');
       row.ondrop = e => {
         e.preventDefault();
@@ -717,14 +1021,12 @@ function checklist(card, note) {
       check.setAttribute('aria-label', 'Mark item ' + (item.done ? 'incomplete' : 'complete'));
       check.onchange = () => {
         item.done = check.checked;
+        if (item.done) spawnSparkles(check);
         changed(note);
         draw();
       };
 
-      const text = input('text', item.text, value => {
-        item.text = value;
-        changed(note);
-      });
+      const text = input('text', item.text, value => { item.text = value; changed(note); });
       text.setAttribute('aria-label', 'Checklist item');
       text.placeholder = 'New task';
       text.onkeydown = event => {
@@ -741,18 +1043,13 @@ function checklist(card, note) {
       };
       if (item === focusItem) focus = text;
 
-      const remove = button('×', () => {
-        note.items.splice(index, 1);
-        changed(note);
-        draw();
-      });
+      const remove = button('×', () => { note.items.splice(index, 1); changed(note); draw(); });
       remove.title = 'Remove task';
       row.append(grip, check, text, remove);
       (item.done ? complete : active).append(row);
     });
 
-    const addBtn = button('+ Add task', add, 'checklist-add');
-    region.append(active, addBtn);
+    region.append(active, button('+ Add task', add, 'checklist-add'));
     if (doneCount) region.append(complete);
     focus?.focus();
   }
@@ -796,25 +1093,17 @@ function drawing(card, note) {
 
   const tool = element('select');
   tool.setAttribute('aria-label', 'Drawing tool');
-  for (const mode of ['Calligraphy', 'Fine Pen', 'Highlighter', 'Eraser']) {
-    tool.append(element('option', mode));
-  }
+  for (const mode of ['Calligraphy', 'Fine Pen', 'Highlighter', 'Eraser']) tool.append(element('option', mode));
 
   const sizeSlider = element('input');
   sizeSlider.type = 'range';
   sizeSlider.min = '2';
   sizeSlider.max = '24';
   sizeSlider.value = '6';
-  sizeSlider.title = 'Brush size';
 
   const bgSelect = element('select');
   bgSelect.setAttribute('aria-label', 'Canvas paper style');
-  for (const [val, lbl] of [
-    ['vellum', 'Vellum'],
-    ['dots', 'Dot Grid'],
-    ['ruled', 'Ruled'],
-    ['blueprint', 'Blueprint']
-  ]) {
+  for (const [val, lbl] of [['vellum', 'Vellum'], ['dots', 'Dot Grid'], ['ruled', 'Ruled'], ['blueprint', 'Blueprint']]) {
     const opt = element('option', lbl);
     opt.value = val;
     bgSelect.append(opt);
@@ -826,11 +1115,7 @@ function drawing(card, note) {
     changed(note);
   };
 
-  const snapshot = () => ({
-    pixels: context.getImageData(0, 0, canvas.width, canvas.height),
-    base: note.imageBase || ''
-  });
-
+  const snapshot = () => ({ pixels: context.getImageData(0, 0, canvas.width, canvas.height), base: note.imageBase || '' });
   const remember = () => {
     redoStack.length = 0;
     history.push(snapshot());
@@ -919,46 +1204,35 @@ function drawing(card, note) {
   file.type = 'file';
   file.accept = 'image/*';
   file.hidden = true;
-  file.onchange = () => {
-    importImage(file.files[0]);
-    file.value = '';
-  };
+  file.onchange = () => { importImage(file.files[0]); file.value = ''; };
 
   editor.onpaste = event => {
     if (current !== note) return;
     const image = [...event.clipboardData.files].find(entry => entry.type.startsWith('image/'));
-    if (image) {
-      event.preventDefault();
-      importImage(image);
-    }
+    if (image) { event.preventDefault(); importImage(image); }
   };
-
-  const undoBtn = button('Undo', () => applyStep(history, redoStack));
-  const redoBtn = button('Redo', () => applyStep(redoStack, history));
-  const clearBtn = button('Clear ink', () => {
-    if (loadingImage) return;
-    remember();
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    if (note.imageBase) context.drawImage(background, 0, 0);
-    save();
-  });
 
   controls.append(
     tool,
     color,
     sizeSlider,
     bgSelect,
-    undoBtn,
-    redoBtn,
+    button('Undo', () => applyStep(history, redoStack)),
+    button('Redo', () => applyStep(redoStack, history)),
     button('Import', () => file.click()),
-    clearBtn,
+    button('Clear ink', () => {
+      if (loadingImage) return;
+      remember();
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      if (note.imageBase) context.drawImage(background, 0, 0);
+      save();
+    }),
     file
   );
   card.append(element('h2', 'Calligraphic sketch & studio canvas'), controls, stage);
 
-  // Canvas keyboard shortcuts (Ctrl+Z / Ctrl+Y)
   canvas.tabIndex = 0;
-  const onDrawKey = e => {
+  editor.onkeydown = e => {
     if (current !== note) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
@@ -969,14 +1243,10 @@ function drawing(card, note) {
       applyStep(redoStack, history);
     }
   };
-  editor.onkeydown = onDrawKey;
 
   const coords = event => {
     const bounds = canvas.getBoundingClientRect();
-    return [
-      ((event.clientX - bounds.left) * canvas.width) / bounds.width,
-      ((event.clientY - bounds.top) * canvas.height) / bounds.height
-    ];
+    return [((event.clientX - bounds.left) * canvas.width) / bounds.width, ((event.clientY - bounds.top) * canvas.height) / bounds.height];
   };
 
   function stroke(from, to, dtMs) {
@@ -985,29 +1255,21 @@ function drawing(card, note) {
     const erasing = mode === 'Eraser';
     const highlighting = mode === 'Highlighter';
     let width = baseSize;
-
     if (mode === 'Calligraphy') {
       const dist = Math.hypot(to[0] - from[0], to[1] - from[1]);
       const vel = dist / Math.max(dtMs, 4);
       const target = Math.max(baseSize * 0.36, Math.min(baseSize * 1.45, baseSize * (1.35 - vel * 0.28)));
       width = lastWidth * 0.65 + target * 0.35;
       lastWidth = width;
-    } else if (erasing) {
-      width = baseSize * 4;
-    } else if (highlighting) {
-      width = baseSize * 3.5;
-    }
+    } else if (erasing) width = baseSize * 4;
+    else if (highlighting) width = baseSize * 3.5;
 
     context.save();
     context.lineCap = 'round';
     context.lineJoin = 'round';
     context.lineWidth = width;
-    if (erasing) {
-      context.globalCompositeOperation = 'destination-out';
-    } else {
-      context.strokeStyle = color.value;
-      context.globalAlpha = highlighting ? 0.24 : 1;
-    }
+    if (erasing) context.globalCompositeOperation = 'destination-out';
+    else { context.strokeStyle = color.value; context.globalAlpha = highlighting ? 0.24 : 1; }
     context.beginPath();
     context.moveTo(...from);
     context.lineTo(to[0] + 0.01, to[1]);
@@ -1040,23 +1302,32 @@ function drawing(card, note) {
     point = next;
     lastTime = now;
   };
-  canvas.onlostpointercapture = () => {
-    if (drawingNow) {
-      drawingNow = false;
-      save();
-    }
-  };
+  canvas.onlostpointercapture = () => { if (drawingNow) { drawingNow = false; save(); } };
 
   if (note.image) {
     Promise.all([resolveMedia(note.image).then(loadImage), restoreBase(note.imageBase)])
       .then(([image]) => context.drawImage(image, 0, 0))
       .catch(() => status('Could not load this drawing.', true))
-      .finally(() => {
-        loadingImage = false;
-      });
-  } else {
-    loadingImage = false;
-  }
+      .finally(() => { loadingImage = false; });
+  } else loadingImage = false;
+}
+
+function makeReelSvg() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'reel');
+  const outer = document.createElementNS(ns, 'circle');
+  outer.setAttribute('cx', '12'); outer.setAttribute('cy', '12'); outer.setAttribute('r', '10');
+  outer.setAttribute('fill', 'none'); outer.setAttribute('stroke', 'currentColor'); outer.setAttribute('stroke-width', '1.8');
+  const hub = document.createElementNS(ns, 'circle');
+  hub.setAttribute('cx', '12'); hub.setAttribute('cy', '12'); hub.setAttribute('r', '3');
+  hub.setAttribute('fill', 'currentColor');
+  const spokes = document.createElementNS(ns, 'path');
+  spokes.setAttribute('d', 'M12 2v5M12 17v5M2 12h5M17 12h5');
+  spokes.setAttribute('stroke', 'currentColor'); spokes.setAttribute('stroke-width', '1.8');
+  svg.append(outer, hub, spokes);
+  return svg;
 }
 
 function drawWaveformBars(canvas, peaks, progress = 0) {
@@ -1094,10 +1365,15 @@ function audio(card, note) {
     if (note.audio) {
       const deck = element('div', '', 'tape-deck');
       const head = element('div', '', 'tape-head');
-      head.append(element('span', 'VOICE TAPE'), element('span', 'audio/webm'));
+      head.append(element('span', 'CASSETTE STUDIO'), element('span', 'audio/webm'));
+
+      const win = element('div', '', 'cassette-window');
+      const reels = element('div', '', 'cassette-reels');
+      reels.append(makeReelSvg(), makeReelSvg());
       const wave = element('canvas', '', 'wave-canvas');
-      wave.width = 480;
-      wave.height = 54;
+      wave.width = 400;
+      wave.height = 50;
+      win.append(reels, wave);
 
       const player = new Audio();
       const src = await resolveMedia(note.audio);
@@ -1108,9 +1384,11 @@ function audio(card, note) {
         if (player.paused) {
           player.play();
           playBtn.textContent = '❚❚ Pause';
+          deck.classList.add('playing');
         } else {
           player.pause();
           playBtn.textContent = '▶ Play';
+          deck.classList.remove('playing');
         }
       });
       const speedBtn = button('1x', () => {
@@ -1118,19 +1396,20 @@ function audio(card, note) {
         const next = rates[(rates.indexOf(player.playbackRate) + 1) % rates.length];
         player.playbackRate = next;
         speedBtn.textContent = next + 'x';
+        deck.style.setProperty('--reel-dur', (2.2 / next).toFixed(2) + 's');
       });
       const timeLabel = element('span', '00:00', 'tape-time');
       const delBtn = button('Remove', () => {
         if (!confirm('Remove this audio recording?')) return;
+        player.pause();
         note.audio = '';
         changed(note);
         render();
       });
 
-      let peaks = Array.from({ length: 48 }, (_, i) => 0.2 + 0.45 * Math.abs(Math.sin(i * 0.42)));
+      let peaks = Array.from({ length: 44 }, (_, i) => 0.2 + 0.45 * Math.abs(Math.sin(i * 0.42)));
       drawWaveformBars(wave, peaks, 0);
 
-      // Decode audio for crisp static waveform peaks
       fetch(src)
         .then(r => r.arrayBuffer())
         .then(buf => {
@@ -1139,7 +1418,7 @@ function audio(card, note) {
         })
         .then(decoded => {
           const ch = decoded.getChannelData(0);
-          const bins = 56;
+          const bins = 48;
           const step = Math.max(1, Math.floor(ch.length / bins));
           peaks = [];
           for (let i = 0; i < bins; i++) {
@@ -1151,20 +1430,18 @@ function audio(card, note) {
             peaks.push(Math.min(1, max * 1.35));
           }
           drawWaveformBars(wave, peaks, 0);
-          if (Number.isFinite(decoded.duration)) {
-            timeLabel.textContent = formatClock(Math.round(decoded.duration));
-          }
+          if (Number.isFinite(decoded.duration)) timeLabel.textContent = formatClock(Math.round(decoded.duration));
         })
         .catch(() => {});
 
       player.ontimeupdate = () => {
         const dur = Number.isFinite(player.duration) && player.duration > 0 ? player.duration : 1;
-        const prog = player.currentTime / dur;
-        drawWaveformBars(wave, peaks, prog);
+        drawWaveformBars(wave, peaks, player.currentTime / dur);
         timeLabel.textContent = `${formatClock(Math.floor(player.currentTime))} / ${formatClock(Math.floor(dur))}`;
       };
       player.onended = () => {
         playBtn.textContent = '▶ Play';
+        deck.classList.remove('playing');
         drawWaveformBars(wave, peaks, 0);
       };
       wave.onclick = e => {
@@ -1174,7 +1451,7 @@ function audio(card, note) {
       };
 
       ctrl.append(playBtn, speedBtn, delBtn, timeLabel);
-      deck.append(head, wave, ctrl);
+      deck.append(head, win, ctrl);
       region.append(deck);
     }
 
@@ -1183,20 +1460,21 @@ function audio(card, note) {
       async () => {
         if (note.audio && !confirm('Replace the current recording?')) return;
         if (recording) return;
-        let finish;
-        let stream;
-        let oscCtx;
-        let rafId;
-        recording = new Promise(resolve => {
-          finish = resolve;
-        });
+        let finish, stream, oscCtx, rafId;
+        recording = new Promise(resolve => { finish = resolve; });
         start.disabled = true;
         editor.querySelector('.back').disabled = true;
 
+        const recDeck = element('div', '', 'tape-deck recording');
+        const win = element('div', '', 'cassette-window');
+        const reels = element('div', '', 'cassette-reels');
+        reels.append(makeReelSvg(), makeReelSvg());
         const liveWave = element('canvas', '', 'wave-canvas');
-        liveWave.width = 480;
-        liveWave.height = 54;
-        region.append(liveWave);
+        liveWave.width = 400;
+        liveWave.height = 50;
+        win.append(reels, liveWave);
+        recDeck.append(win);
+        region.append(recDeck);
 
         const release = () => {
           cancelAnimationFrame(rafId);
@@ -1214,7 +1492,6 @@ function audio(card, note) {
           const chunks = [];
           recorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
 
-          // Live Web Audio AnalyserNode oscilloscope
           oscCtx = new AudioContext();
           const source = oscCtx.createMediaStreamSource(stream);
           const analyser = oscCtx.createAnalyser();
@@ -1223,15 +1500,12 @@ function audio(card, note) {
           const dataArr = new Uint8Array(analyser.frequencyBinCount);
           const drawLive = () => {
             analyser.getByteFrequencyData(dataArr);
-            const livePeaks = Array.from(dataArr.slice(0, 44), v => v / 255);
-            drawWaveformBars(liveWave, livePeaks, 1);
+            drawWaveformBars(liveWave, Array.from(dataArr.slice(0, 40), v => v / 255), 1);
             rafId = requestAnimationFrame(drawLive);
           };
           drawLive();
 
-          recorder.ondataavailable = event => {
-            if (event.data.size) chunks.push(event.data);
-          };
+          recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
           recorder.onstop = async () => {
             try {
               if (chunks.length) {
@@ -1252,18 +1526,9 @@ function audio(card, note) {
               release();
             }
           };
-
           recorder.start();
           status('Recording voice tape…');
-          start.replaceWith(
-            button(
-              '■ Stop recording',
-              () => {
-                if (recorder?.state === 'recording') recorder.stop();
-              },
-              'primary'
-            )
-          );
+          start.replaceWith(button('■ Stop recording', () => { if (recorder?.state === 'recording') recorder.stop(); }, 'primary'));
         } catch {
           release();
           status('Microphone unavailable. Check Windows microphone access.', true);
@@ -1281,25 +1546,14 @@ async function exportArtwork(note) {
   c.width = 1080;
   c.height = 1350;
   const ctx = c.getContext('2d');
-
-  const tintMap = {
-    cream: '#fbf7f2',
-    mint: '#ecf3e7',
-    lavender: '#f1ebf8',
-    peach: '#fbece3',
-    blue: '#e8f0f8',
-    sage: '#e4efe9',
-    rose: '#fae8ee'
-  };
+  const tintMap = { cream: '#fbf7f2', mint: '#ecf3e7', lavender: '#f1ebf8', peach: '#fbece3', blue: '#e8f0f8', sage: '#e4efe9', rose: '#fae8ee' };
   ctx.fillStyle = tintMap[note.color] || '#fbf7f2';
   ctx.fillRect(0, 0, c.width, c.height);
 
-  // Subtle stationery dot border
   ctx.strokeStyle = 'rgba(116, 11, 39, 0.18)';
   ctx.lineWidth = 4;
   ctx.strokeRect(42, 42, c.width - 84, c.height - 84);
 
-  // Header
   ctx.fillStyle = '#740b27';
   ctx.font = '700 26px "Segoe UI", sans-serif';
   ctx.fillText((note.type + (note.due ? '  ·  ' + note.due : '')).toUpperCase(), 92, 128);
@@ -1313,7 +1567,6 @@ async function exportArtwork(note) {
     ctx.fillText('✦', c.width - 134, 131);
   }
 
-  // Title
   ctx.fillStyle = '#200d15';
   ctx.font = '400 58px Georgia, serif';
   ctx.fillText((note.title || 'Untitled ' + note.type.toLowerCase()).slice(0, 32), 92, 214);
@@ -1322,23 +1575,17 @@ async function exportArtwork(note) {
   if (note.body) {
     ctx.fillStyle = '#3a222c';
     ctx.font = '400 30px "Segoe UI", sans-serif';
-    const words = note.body.split(/\s+/);
     let line = '';
-    for (const w of words) {
+    for (const w of note.body.split(/\s+/)) {
       const test = line ? line + ' ' + w : w;
       if (ctx.measureText(test).width > c.width - 184) {
         ctx.fillText(line, 92, y);
         y += 44;
         line = w;
         if (y > 820) break;
-      } else {
-        line = test;
-      }
+      } else line = test;
     }
-    if (line && y <= 820) {
-      ctx.fillText(line, 92, y);
-      y += 56;
-    }
+    if (line && y <= 820) { ctx.fillText(line, 92, y); y += 56; }
   }
 
   if (note.items.length) {
@@ -1354,34 +1601,22 @@ async function exportArtwork(note) {
   if (note.image) {
     try {
       const src = await resolveMedia(note.image);
-      const img = await new Promise((res, rej) => {
-        const im = new Image();
-        im.onload = () => res(im);
-        im.onerror = rej;
-        im.src = src;
-      });
-      const maxW = c.width - 184;
-      const maxH = Math.max(260, 1140 - y);
-      const sc = Math.min(maxW / img.width, maxH / img.height);
-      const w = img.width * sc;
-      const h = img.height * sc;
+      const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+      const sc = Math.min((c.width - 184) / img.width, Math.max(260, 1140 - y) / img.height);
+      const w = img.width * sc, h = img.height * sc;
       ctx.fillStyle = '#fff';
       ctx.fillRect(92, y, w + 20, h + 20);
       ctx.drawImage(img, 102, y + 10, w, h);
-    } catch {
-      // Ignore broken image on postcard
-    }
+    } catch {}
   }
 
   ctx.fillStyle = '#705561';
   ctx.font = '600 22px "Cascadia Mono", Consolas, monospace';
-  ctx.fillText('DAYDESK ATELIER  ·  ' + note.labels.map(l => '#' + l).join(' '), 92, c.height - 92);
+  ctx.fillText('DAYDESK ATELIER  ·  ' + [note.sticker, ...note.labels.map(l => '#' + l)].filter(Boolean).join(' '), 92, c.height - 92);
 
-  const png = c.toDataURL('image/png');
   const slug = (note.title || 'daydesk-note').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 32);
   try {
-    const saved = await api.exportPng(`${slug}.png`, png);
-    if (saved) status('Postcard artwork exported');
+    if (await api.exportPng(`${slug}.png`, c.toDataURL('image/png'))) status('Postcard artwork exported');
   } catch (err) {
     status(err?.message || String(err), true);
   }
@@ -1391,21 +1626,12 @@ function toast(text, undo) {
   const node = $('#toast');
   clearTimeout(toastTimer);
   node.replaceChildren(element('span', text));
-  if (undo) {
-    node.append(
-      button('Undo', () => {
-        undo();
-        node.hidden = true;
-      })
-    );
-  }
+  if (undo) node.append(button('Undo', () => { undo(); node.hidden = true; }));
   node.hidden = false;
   node.classList.remove('show');
   void node.offsetWidth;
   node.classList.add('show');
-  toastTimer = setTimeout(() => {
-    node.hidden = true;
-  }, 5000);
+  toastTimer = setTimeout(() => { node.hidden = true; }, 5000);
 }
 
 function moveNote(note, next, label) {
@@ -1413,19 +1639,12 @@ function moveNote(note, next, label) {
   note.status = next;
   changed(note);
   renderHome();
-  toast(label, () => {
-    note.status = previous;
-    changed(note);
-    renderHome();
-  });
+  toast(label, () => { note.status = previous; changed(note); renderHome(); });
 }
 
 function swipable(entry, note, index) {
   const wrap = element('div', '', 'swipe');
-  if (enter) {
-    wrap.classList.add('enter');
-    wrap.style.setProperty('--i', Math.min(index, 8));
-  }
+  if (enter) { wrap.classList.add('enter'); wrap.style.setProperty('--i', Math.min(index, 8)); }
   const active = note.status === 'active';
   const bg = element('div', '', 'swipe-bg');
   bg.append(element('span', active ? 'Archive' : 'Restore'), element('span', active ? 'Trash' : 'Restore'));
@@ -1454,7 +1673,7 @@ function swipable(entry, note, index) {
   };
 
   entry.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || busy || recording || event.target.closest('input, label, .card-focus')) return;
+    if (event.button !== 0 || busy || recording || event.target.closest('input, label, .card-focus, .habit-chain')) return;
     x0 = event.clientX;
     y0 = event.clientY;
     id = event.pointerId;
@@ -1464,8 +1683,7 @@ function swipable(entry, note, index) {
 
   entry.addEventListener('pointermove', event => {
     if (event.pointerId !== id) return;
-    const mx = event.clientX - x0;
-    const my = event.clientY - y0;
+    const mx = event.clientX - x0, my = event.clientY - y0;
     if (!drag) {
       if (Math.abs(mx) < 8 || Math.abs(my) > Math.abs(mx)) return;
       drag = true;
@@ -1506,7 +1724,11 @@ function addTask(rawText) {
     audio: '',
     updated: Date.now(),
     priority,
-    backdrop: 'vellum'
+    backdrop: 'vellum',
+    sticker: '',
+    tape: '',
+    habitEnabled: false,
+    habitDates: []
   };
   notes.push(note);
   changed(note);
@@ -1528,16 +1750,15 @@ $('#quick-form').onsubmit = e => {
   q.value = '';
 };
 
-// 4-Petal Radial Capture Orb
+// ===== 4-Petal Radial Orb =====
 const orb = $('#radial-orb');
 const petalsWrap = $('#radial-petals');
-const petalSpecs = [
+for (const [i, [label, type, tx, ty]] of [
   ['≡ Text', 'Text', -8, -46],
   ['✓ List', 'List', -64, -36],
   ['✎ Ink', 'Drawing', -86, 2],
   ['◉ Voice', 'Audio', -60, 42]
-];
-for (const [i, [label, type, tx, ty]] of petalSpecs.entries()) {
+].entries()) {
   const p = button(label, () => create(type), 'petal');
   p.style.setProperty('--pi', String(i));
   p.style.setProperty('--tx', tx + 'px');
@@ -1554,35 +1775,94 @@ $('#orb-trigger').onclick = e => {
   orb.classList.toggle('open', next);
   $('#orb-trigger').setAttribute('aria-expanded', String(next));
 };
-document.addEventListener('click', e => {
-  if (!orb.contains(e.target)) closeOrb();
-});
+document.addEventListener('click', e => { if (!orb.contains(e.target)) closeOrb(); });
 
-// Command Palette (Ctrl+K)
+// ===== Visual Theme Swatches, Accent Dots & Typography Studio =====
+const themeCatalog = [
+  ['circadian', 'Circadian Sky', 'linear-gradient(135deg,#8f2144,#360c1b)', '#fbf7f5', '#740b27'],
+  ['burgundy-light', 'Crimson Paper', 'linear-gradient(135deg,#740b27,#2b0210)', '#ffffff', '#740b27'],
+  ['velvet-dark', 'Velvet Gold', 'linear-gradient(135deg,#7f1234,#1e0310)', '#22121c', '#e6ba74'],
+  ['botanical', 'Botanical Ink', 'linear-gradient(135deg,#194d40,#092425)', '#f1f6f3', '#1c5b4a'],
+  ['kraft', 'Warm Kraft', 'linear-gradient(135deg,#742b13,#331208)', '#e9d9c4', '#8f3918'],
+  ['neon-glass', 'Neon Glass', 'linear-gradient(135deg,#2f1257,#0a091f)', '#17122b', '#00c8f5'],
+  ['retro-editorial', 'Retro Print', 'linear-gradient(135deg,#2b2724,#12100f)', '#f4efe4', '#b82318']
+];
+
+const accentCatalog = [
+  ['default', 'Theme default', 'linear-gradient(135deg,#740b27,#c98a3c)'],
+  ['rose-gold', 'Rose Gold', '#b84a68'],
+  ['emerald', 'Emerald', '#197558'],
+  ['cobalt', 'Cobalt', '#2758c4'],
+  ['amber', 'Amber', '#c47616'],
+  ['obsidian', 'Obsidian', '#3d3846']
+];
+
+const fontCatalog = [
+  ['editorial', 'Editorial'],
+  ['handwritten', 'Handwritten'],
+  ['modern', 'Modern']
+];
+
+function applyStudioPrefs(themeId, accentId, fontId, persist = true) {
+  activeTheme = themeId || 'circadian';
+  activeAccent = accentId || 'default';
+  activeFont = fontId || 'editorial';
+  document.documentElement.dataset.theme = activeTheme;
+  document.documentElement.dataset.accent = activeAccent;
+  document.documentElement.dataset.font = activeFont;
+  localStorage.setItem('appearance', activeTheme);
+  localStorage.setItem('accent', activeAccent);
+  localStorage.setItem('fontStyle', activeFont);
+
+  for (const el of $('#theme-grid').children) el.setAttribute('aria-checked', String(el.dataset.id === activeTheme));
+  for (const el of $('#accent-grid').children) el.setAttribute('aria-checked', String(el.dataset.id === activeAccent));
+  for (const el of $('#font-grid').children) el.setAttribute('aria-checked', String(el.dataset.id === activeFont));
+
+  if (persist) api.setUiPrefs(layoutMode, activeTheme, activeAccent, activeFont);
+}
+
+for (const [id, name, heroGrad, bg, dot] of themeCatalog) {
+  const sw = button('', () => applyStudioPrefs(id, activeAccent, activeFont), 'theme-swatch');
+  sw.dataset.id = id;
+  sw.setAttribute('role', 'radio');
+  sw.style.background = bg;
+  const bar = element('div', '', 'swatch-preview');
+  bar.style.background = heroGrad;
+  const dotEl = element('span', '', 'swatch-dot');
+  dotEl.style.background = dot;
+  bar.append(dotEl);
+  const lbl = element('span', name, 'swatch-name');
+  lbl.style.color = id === 'velvet-dark' || id === 'neon-glass' ? '#fff' : '#1b1116';
+  sw.append(bar, lbl);
+  $('#theme-grid').append(sw);
+}
+
+for (const [id, title, swatchColor] of accentCatalog) {
+  const dot = button('', () => applyStudioPrefs(activeTheme, id, activeFont), 'accent-dot');
+  dot.dataset.id = id;
+  dot.title = title;
+  dot.setAttribute('aria-label', title);
+  dot.setAttribute('role', 'radio');
+  dot.style.background = swatchColor;
+  $('#accent-grid').append(dot);
+}
+
+for (const [id, label] of fontCatalog) {
+  const chip = button(label, () => applyStudioPrefs(activeTheme, activeAccent, id));
+  chip.dataset.id = id;
+  chip.setAttribute('role', 'radio');
+  $('#font-grid').append(chip);
+}
+
+// ===== Command Palette (Ctrl+K) =====
 const palette = $('#palette');
 const cmd = $('#cmd');
 const results = $('#cmd-list');
 let choices = [];
 let picked = 0;
 
-const go = name => () => {
-  view = name;
-  $('#search').value = '';
-  homeView();
-};
-
-async function applyPanelMode(mode) {
-  if (loading || busy) return;
-  const actual = await api.panelMode(mode);
-  displayPanel(actual);
-}
-
-function applyTheme(val) {
-  document.documentElement.dataset.theme = val;
-  localStorage.setItem('appearance', val);
-  $('#theme').value = val;
-  api.setUiPrefs(layoutMode, val);
-}
+const go = name => () => { view = name; $('#search').value = ''; homeView(); };
+async function applyPanelMode(mode) { if (!loading && !busy) displayPanel(await api.panelMode(mode)); }
 
 const commands = [
   ['New text note', () => create('Text')],
@@ -1597,12 +1877,17 @@ const commands = [
   ['Panel: Compact widget', () => applyPanelMode('compact')],
   ['Panel: Expanded studio', () => applyPanelMode('expanded')],
   ['Toggle Pinboard / Stream layout', () => $('#layout-toggle').click()],
+  ['Toggle Screen-edge Ribbon mode', () => $('#ribbon-btn').click()],
   ['Lock / unlock position', () => $('#lock-pos').click()],
-  ['Theme: Circadian Atelier', () => applyTheme('circadian')],
-  ['Theme: Crimson Parchment', () => applyTheme('burgundy-light')],
-  ['Theme: Velvet Nocturne', () => applyTheme('velvet-dark')],
-  ['Theme: Botanical Blueprint', () => applyTheme('botanical')],
-  ['Open settings', () => { if (!loading && !recording && !busy) show(preferences); }],
+  ['Theme: Circadian Sky', () => applyStudioPrefs('circadian', activeAccent, activeFont)],
+  ['Theme: Velvet Gold', () => applyStudioPrefs('velvet-dark', activeAccent, activeFont)],
+  ['Theme: Warm Kraft Paper', () => applyStudioPrefs('kraft', activeAccent, activeFont)],
+  ['Theme: Neon Glass', () => applyStudioPrefs('neon-glass', activeAccent, activeFont)],
+  ['Theme: Retro Print', () => applyStudioPrefs('retro-editorial', activeAccent, activeFont)],
+  ['Cozy Sound: Soft Rain', () => setAmbientMode('rain')],
+  ['Cozy Sound: Fireplace', () => setAmbientMode('fire')],
+  ['Cozy Sound: Off', () => setAmbientMode('off')],
+  ['Open Atelier settings', () => { if (!loading && !recording && !busy) show(preferences); }],
   ['Export backup', () => $('#export').click()],
   ['Restore backup', () => $('#restore').click()],
   ['Check for updates', () => api.checkUpdates()]
@@ -1626,17 +1911,13 @@ function paintChoices() {
     const found = notes.filter(
       note =>
         note.status === 'active' &&
-        [note.title, note.body, ...note.labels, ...note.items.map(i => i.text)]
+        [note.title, note.body, note.sticker || '', ...note.labels, ...note.items.map(i => i.text)]
           .join(' ')
           .toLowerCase()
           .includes(lower)
     );
     for (const note of found.slice(0, 5)) {
-      choices.push({
-        label: note.title || 'Untitled ' + note.type.toLowerCase(),
-        hint: note.type,
-        run: () => openNote(note)
-      });
+      choices.push({ label: note.title || 'Untitled ' + note.type.toLowerCase(), hint: note.type, run: () => openNote(note) });
     }
   }
   picked = Math.max(0, Math.min(picked, choices.length - 1));
@@ -1645,10 +1926,7 @@ function paintChoices() {
       const row = element('li', '', i === picked ? 'on' : '');
       row.setAttribute('role', 'option');
       row.append(element('span', choice.label), element('small', choice.hint));
-      row.onmousedown = event => {
-        event.preventDefault();
-        runChoice(i);
-      };
+      row.onmousedown = event => { event.preventDefault(); runChoice(i); };
       return row;
     })
   );
@@ -1664,45 +1942,28 @@ function openPalette() {
   paintChoices();
   cmd.focus();
 }
+function closePalette() { palette.hidden = true; }
+function runChoice(i) { const choice = choices[i]; closePalette(); choice?.run(); }
 
-function closePalette() {
-  palette.hidden = true;
-}
-
-function runChoice(i) {
-  const choice = choices[i];
-  closePalette();
-  choice?.run();
-}
-
-cmd.oninput = () => {
-  picked = 0;
-  paintChoices();
-};
+cmd.oninput = () => { picked = 0; paintChoices(); };
 cmd.onkeydown = event => {
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault();
     picked = (picked + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length;
     paintChoices();
-  } else if (event.key === 'Enter') {
-    event.preventDefault();
-    runChoice(picked);
-  } else if (event.key === 'Escape') {
-    closePalette();
-  }
+  } else if (event.key === 'Enter') { event.preventDefault(); runChoice(picked); }
+  else if (event.key === 'Escape') closePalette();
 };
-palette.onmousedown = event => {
-  if (event.target === palette) closePalette();
-};
+palette.onmousedown = event => { if (event.target === palette) closePalette(); };
 $('#cmdk').onclick = openPalette;
 
 window.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault();
-    if (palette.hidden) openPalette();
-    else closePalette();
+    if (palette.hidden) openPalette(); else closePalette();
   } else if (event.key === 'Escape' && palette.hidden) {
-    if (orb.classList.contains('open')) closeOrb();
+    if (zenNoteId) closeZen();
+    else if (orb.classList.contains('open')) closeOrb();
     else if (!editor.hidden || !preferences.hidden) homeView();
   } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !editor.hidden) {
     event.preventDefault();
@@ -1711,12 +1972,7 @@ window.addEventListener('keydown', event => {
 });
 
 $('#search').oninput = renderHome;
-$('#settings').onclick = () => {
-  if (!loading && !recording && !busy) {
-    closeOrb();
-    show(preferences);
-  }
-};
+$('#settings').onclick = () => { if (!loading && !recording && !busy) { closeOrb(); show(preferences); } };
 $('[data-home]').onclick = homeView;
 $('#minimize-btn').onclick = () => api.minimize();
 
@@ -1728,17 +1984,12 @@ for (const [index, type] of types.entries()) {
   $('#types').append(capture);
 }
 
-// Panel Modes: peek -> compact -> expanded -> peek
 const panelSize = $('#panel-size');
 function displayPanel(mode) {
   panelMode = mode;
   document.body.dataset.panel = mode;
   const glyphs = { peek: '⤢', compact: '↗', expanded: '↙' };
-  const labels = {
-    peek: 'Compact mode',
-    compact: 'Expand studio',
-    expanded: 'Peek strip'
-  };
+  const labels = { peek: 'Compact mode', compact: 'Expand studio', expanded: 'Peek strip' };
   panelSize.textContent = glyphs[mode] || '↗';
   panelSize.title = 'Switch to ' + (labels[mode] || 'next size');
   panelSize.setAttribute('aria-label', panelSize.title);
@@ -1752,8 +2003,7 @@ panelSize.onclick = async () => {
   panelSize.disabled = true;
   try {
     const order = ['peek', 'compact', 'expanded'];
-    const next = order[(order.indexOf(panelMode) + 1) % order.length];
-    displayPanel(await api.panelMode(next));
+    displayPanel(await api.panelMode(order[(order.indexOf(panelMode) + 1) % order.length]));
   } catch (error) {
     status(error?.message || String(error), true);
   } finally {
@@ -1768,61 +2018,81 @@ function displayLock(next) {
   btn.setAttribute('aria-pressed', String(locked));
   btn.title = locked ? 'Unlock widget position' : 'Lock widget position';
   $('#lock-pref').checked = locked;
-  const dragNodes = document.querySelectorAll('.bar, .brand, .brand > *');
-  for (const el of dragNodes) {
+  for (const el of document.querySelectorAll('.bar, .brand, .brand > *')) {
     if (locked) el.removeAttribute('data-tauri-drag-region');
     else el.setAttribute('data-tauri-drag-region', '');
   }
 }
 
 $('#lock-pos').onclick = async () => {
-  try {
-    displayLock(await api.setLocked(!locked));
-    status(locked ? 'Widget position locked' : 'Widget unlocked');
-  } catch (error) {
-    status(error?.message || String(error), true);
-  }
+  try { displayLock(await api.setLocked(!locked)); status(locked ? 'Widget position locked' : 'Widget unlocked'); }
+  catch (error) { status(error?.message || String(error), true); }
 };
 $('#lock-pref').onchange = async e => {
-  try {
-    displayLock(await api.setLocked(e.target.checked));
-  } catch (error) {
-    e.target.checked = locked;
-    status(error?.message || String(error), true);
-  }
+  try { displayLock(await api.setLocked(e.target.checked)); }
+  catch (error) { e.target.checked = locked; status(error?.message || String(error), true); }
 };
+
+// ===== Screen-Edge Ribbon Hover Behavior =====
+function displayEdgeDock(enabled) {
+  edgeDock = Boolean(enabled);
+  $('#ribbon-btn').setAttribute('aria-pressed', String(edgeDock));
+  $('#ribbon-pref').checked = edgeDock;
+  if (!edgeDock) {
+    document.body.dataset.ribbon = 'open';
+    $('#ribbon-handle').hidden = true;
+  }
+}
+
+$('#ribbon-btn').onclick = async () => {
+  try {
+    displayEdgeDock(await api.setEdgeDock(!edgeDock));
+    status(edgeDock ? 'Screen-edge ribbon enabled' : 'Screen-edge ribbon off');
+  } catch (err) { status(err?.message || String(err), true); }
+};
+$('#ribbon-pref').onchange = async e => {
+  try { displayEdgeDock(await api.setEdgeDock(e.target.checked)); }
+  catch (err) { e.target.checked = edgeDock; status(err?.message || String(err), true); }
+};
+$('#ribbon-handle').onclick = () => api.setRibbonOpen(true);
+
+document.documentElement.addEventListener('pointerenter', () => {
+  clearTimeout(ribbonCollapseTimer);
+  if (edgeDock) api.setRibbonOpen(true);
+});
+document.documentElement.addEventListener('pointerleave', () => {
+  if (!edgeDock) return;
+  clearTimeout(ribbonCollapseTimer);
+  ribbonCollapseTimer = setTimeout(() => {
+    const activeTag = document.activeElement?.tagName;
+    if (!recording && !busy && palette.hidden && $('#ambient-pop').hidden && !zenNoteId && activeTag !== 'INPUT' && activeTag !== 'TEXTAREA') {
+      api.setRibbonOpen(false);
+    }
+  }, 450);
+});
 
 function displayLayout(mode) {
   layoutMode = mode === 'pinboard' ? 'pinboard' : 'stream';
   document.body.dataset.layout = layoutMode;
   $('#layout-mode').value = layoutMode;
-  const btn = $('#layout-toggle');
-  btn.setAttribute('aria-pressed', String(layoutMode === 'pinboard'));
+  $('#layout-toggle').setAttribute('aria-pressed', String(layoutMode === 'pinboard'));
   if (!loading && !home.hidden) renderHome();
 }
 
 $('#layout-toggle').onclick = () => {
   const next = layoutMode === 'pinboard' ? 'stream' : 'pinboard';
   displayLayout(next);
-  api.setUiPrefs(next, $('#theme').value);
+  api.setUiPrefs(next, activeTheme, activeAccent, activeFont);
 };
 $('#layout-mode').onchange = e => {
   displayLayout(e.target.value);
-  api.setUiPrefs(layoutMode, $('#theme').value);
+  api.setUiPrefs(layoutMode, activeTheme, activeAccent, activeFont);
 };
-
-const theme = $('#theme');
-theme.onchange = () => applyTheme(theme.value);
 
 $('#startup').onchange = async event => {
   const checked = event.target.checked;
-  try {
-    await api.startup(checked);
-    status('Startup preference saved');
-  } catch (error) {
-    event.target.checked = !checked;
-    status(error?.message || String(error), true);
-  }
+  try { await api.startup(checked); status('Startup preference saved'); }
+  catch (error) { event.target.checked = !checked; status(error?.message || String(error), true); }
 };
 
 for (const mode of ['export', 'restore']) {
@@ -1844,11 +2114,8 @@ for (const mode of ['export', 'restore']) {
       } else if (!result.canceled) {
         status('Backup exported');
       }
-    } catch (error) {
-      status(error?.message || String(error), true);
-    } finally {
-      busy = false;
-    }
+    } catch (error) { status(error?.message || String(error), true); }
+    finally { busy = false; }
   };
 }
 
@@ -1856,6 +2123,12 @@ $('#check-updates').onclick = () => api.checkUpdates();
 
 api.listen('quick-note', () => create('Text'));
 api.listen('lock-changed', next => displayLock(next));
+api.listen('edge-dock-changed', next => displayEdgeDock(next));
+api.listen('ribbon-state', open => {
+  const isOpen = Boolean(open) || !edgeDock;
+  document.body.dataset.ribbon = isOpen ? 'open' : 'collapsed';
+  $('#ribbon-handle').hidden = isOpen;
+});
 api.listen('update-ready', ver => toast(`Update v${ver} ready — check tray to install`));
 api.listen('prepare-update', async () => {
   if (loading || busy || recording) {
@@ -1864,12 +2137,8 @@ api.listen('prepare-update', async () => {
   }
   busy = true;
   document.body.inert = true;
-  try {
-    if (await flush()) api.finishUpdate();
-  } finally {
-    document.body.inert = false;
-    busy = false;
-  }
+  try { if (await flush()) api.finishUpdate(); }
+  finally { document.body.inert = false; busy = false; }
 });
 api.listen('prepare-close', async () => {
   if (busy) return;
@@ -1884,12 +2153,16 @@ api
   .then(data => {
     notes = data.notes || [];
     if (data.glass) document.documentElement.dataset.glass = 'true';
-    $('#ver-pill').textContent = 'v' + (data.version || '2.0.0');
-    const chosenTheme = data.theme || localStorage.getItem('appearance') || 'circadian';
-    document.documentElement.dataset.theme = chosenTheme;
-    theme.value = chosenTheme;
+    $('#ver-pill').textContent = 'v' + (data.version || '2.1.0');
+    applyStudioPrefs(
+      data.theme || localStorage.getItem('appearance') || 'circadian',
+      data.accent || localStorage.getItem('accent') || 'default',
+      data.fontStyle || localStorage.getItem('fontStyle') || 'editorial',
+      false
+    );
     displayLayout(data.layoutMode || 'stream');
     displayLock(Boolean(data.locked));
+    displayEdgeDock(Boolean(data.edgeDock));
     displayPanel(data.panelMode || 'compact');
     $('#startup').checked = data.startup !== false;
     loading = false;
@@ -1898,7 +2171,7 @@ api
   })
   .catch(error => status(error?.message || String(error), true));
 
-// 1-second focus timer tick + 30-second date/circadian refresh
+// 1-second timer tick for card focus & Zen Spotlight + 30s circadian refresh
 let tickCount = 0;
 setInterval(() => {
   tickCount++;
@@ -1923,6 +2196,7 @@ setInterval(() => {
       }
     }
   }
+  if (zenNoteId) syncZen();
   if (anyCompleted && !home.hidden) renderHome();
   if (!anyRunning && tickCount % 30 === 0 && !home.hidden && !loading) renderHome();
 }, 1000);

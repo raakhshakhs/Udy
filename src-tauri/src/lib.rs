@@ -38,9 +38,13 @@ pub struct AppState {
     dialog_open: Arc<AtomicBool>,
     resizing_panel: AtomicBool,
     bounds_gen: Arc<AtomicU64>,
+    edge_dock: Arc<AtomicBool>,
+    ribbon_open: Arc<AtomicBool>,
+    ribbon_gen: Arc<AtomicU64>,
     update_state: Arc<Mutex<UpdateState>>,
     update_menu_item: Mutex<Option<MenuItem<tauri::Wry>>>,
     lock_menu_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
+    ribbon_menu_item: Mutex<Option<CheckMenuItem<tauri::Wry>>>,
 }
 
 #[derive(Serialize)]
@@ -54,6 +58,9 @@ struct LoadPayload {
     locked: bool,
     layout_mode: String,
     theme: String,
+    accent: String,
+    font_style: String,
+    edge_dock: bool,
     version: String,
 }
 
@@ -69,6 +76,8 @@ struct BackupResult {
 struct UiPrefsPayload {
     layout_mode: String,
     theme: String,
+    accent: String,
+    font_style: String,
 }
 
 fn panel_defaults(mode: &str) -> (f64, f64, f64) {
@@ -196,6 +205,76 @@ fn apply_bounds(window: &WebviewWindow, bounds: &Bounds, min_h: f64) {
     let _ = window.set_position(Position::Logical(LogicalPosition::new(bounds.x, bounds.y)));
 }
 
+fn current_monitor_logical_area(window: &WebviewWindow) -> Bounds {
+    if let Ok(Some(m)) = window.current_monitor() {
+        let scale = m.scale_factor().max(1.0);
+        let wa = m.work_area();
+        return Bounds {
+            x: (wa.position.x as f64) / scale,
+            y: (wa.position.y as f64) / scale,
+            width: (wa.size.width as f64) / scale,
+            height: (wa.size.height as f64) / scale,
+        };
+    }
+    primary_logical_area(window)
+}
+
+fn slide_ribbon(app: &AppHandle, state: &AppState, open: bool, animate: bool) {
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
+    state.ribbon_open.store(open, Ordering::Relaxed);
+    let _ = app.emit("ribbon-state", open);
+    let Some(cur) = current_logical_bounds(&win) else {
+        return;
+    };
+    let area = current_monitor_logical_area(&win);
+    let target_x = if open {
+        area.x + area.width - cur.width
+    } else {
+        area.x + area.width - 20.0
+    };
+    let y = cur.y.clamp(area.y, (area.y + area.height - cur.height).max(area.y));
+    win_desktop::set_topmost(&win, open);
+    if !open {
+        win_desktop::lower_window(&win);
+    }
+
+    let gen_id = state.ribbon_gen.fetch_add(1, Ordering::Relaxed) + 1;
+    if !animate || (cur.x - target_x).abs() < 2.0 {
+        state.resizing_panel.store(true, Ordering::SeqCst);
+        let _ = win.set_position(Position::Logical(LogicalPosition::new(target_x, y)));
+        state.resizing_panel.store(false, Ordering::SeqCst);
+        return;
+    }
+
+    let app_clone = app.clone();
+    let ribbon_gen = state.ribbon_gen.clone();
+    let start_x = cur.x;
+    std::thread::spawn(move || {
+        let steps = 7;
+        for step in 1..=steps {
+            if ribbon_gen.load(Ordering::Relaxed) != gen_id {
+                return;
+            }
+            let t = (step as f64) / (steps as f64);
+            let ease = 1.0 - (1.0 - t).powi(3);
+            let nx = start_x + (target_x - start_x) * ease;
+            let app_inner = app_clone.clone();
+            let _ = app_clone.run_on_main_thread(move || {
+                if let Some(st) = app_inner.try_state::<AppState>() {
+                    if let Some(w) = app_inner.get_webview_window("main") {
+                        st.resizing_panel.store(true, Ordering::SeqCst);
+                        let _ = w.set_position(Position::Logical(LogicalPosition::new(nx, y)));
+                        st.resizing_panel.store(false, Ordering::SeqCst);
+                    }
+                }
+            });
+            std::thread::sleep(Duration::from_millis(14));
+        }
+    });
+}
+
 fn open_widget(app: &AppHandle, state: &AppState) {
     state.wanted.store(true, Ordering::Relaxed);
     if let Some(win) = app.get_webview_window("main") {
@@ -204,6 +283,9 @@ fn open_widget(app: &AppHandle, state: &AppState) {
         }
         let _ = win.show();
         let _ = win.set_focus();
+    }
+    if state.edge_dock.load(Ordering::Relaxed) {
+        slide_ribbon(app, state, true, true);
     }
 }
 
@@ -266,6 +348,13 @@ fn load_state(state: State<'_, AppState>) -> LoadPayload {
         theme: settings
             .theme
             .unwrap_or_else(|| "circadian".to_string()),
+        accent: settings
+            .accent
+            .unwrap_or_else(|| "default".to_string()),
+        font_style: settings
+            .font_style
+            .unwrap_or_else(|| "editorial".to_string()),
+        edge_dock: settings.edge_dock.unwrap_or(false),
         version: env!("CARGO_PKG_VERSION").to_string(),
     }
 }
@@ -340,6 +429,10 @@ fn set_panel_mode(
     }
     state.resizing_panel.store(false, Ordering::SeqCst);
     write_settings(&state.data_dir, &settings)?;
+    drop(settings);
+    if state.edge_dock.load(Ordering::Relaxed) {
+        slide_ribbon(&app, &state, true, false);
+    }
     Ok(mode)
 }
 
@@ -367,7 +460,48 @@ fn set_ui_prefs(state: State<'_, AppState>, prefs: UiPrefsPayload) -> Result<(),
     let mut settings = state.settings.lock().unwrap();
     settings.layout_mode = Some(prefs.layout_mode);
     settings.theme = Some(prefs.theme);
+    settings.accent = Some(prefs.accent);
+    settings.font_style = Some(prefs.font_style);
     write_settings(&state.data_dir, &settings)
+}
+
+#[tauri::command]
+fn set_edge_dock(app: AppHandle, state: State<'_, AppState>, enabled: bool) -> Result<bool, String> {
+    state.edge_dock.store(enabled, Ordering::Relaxed);
+    {
+        let mut settings = state.settings.lock().unwrap();
+        settings.edge_dock = Some(enabled);
+        write_settings(&state.data_dir, &settings)?;
+    }
+    if let Some(ref item) = *state.ribbon_menu_item.lock().unwrap() {
+        let _ = item.set_checked(enabled);
+    }
+    if enabled {
+        slide_ribbon(&app, &state, true, true);
+    } else if let Some(win) = app.get_webview_window("main") {
+        win_desktop::set_topmost(&win, false);
+        let settings = state.settings.lock().unwrap();
+        let mode = settings
+            .panel_mode
+            .clone()
+            .unwrap_or_else(|| "compact".to_string());
+        let (_, _, min_h) = panel_defaults(&mode);
+        let bounds = place_bounds(&win, &settings, &mode, None);
+        state.resizing_panel.store(true, Ordering::SeqCst);
+        apply_bounds(&win, &bounds, min_h);
+        state.resizing_panel.store(false, Ordering::SeqCst);
+        win_desktop::lower_window(&win);
+        let _ = app.emit("ribbon-state", true);
+    }
+    Ok(enabled)
+}
+
+#[tauri::command]
+fn set_ribbon_open(app: AppHandle, state: State<'_, AppState>, open: bool) {
+    if !state.edge_dock.load(Ordering::Relaxed) || state.dialog_open.load(Ordering::Relaxed) {
+        return;
+    }
+    slide_ribbon(&app, &state, open, true);
 }
 
 #[tauri::command]
@@ -608,9 +742,13 @@ pub fn run() {
 
             let glass = win_desktop::apply_window_material(&win);
             let locked = settings.locked.unwrap_or(false);
+            let edge_dock_init = settings.edge_dock.unwrap_or(false);
             let wanted = Arc::new(AtomicBool::new(true));
             let quitting = Arc::new(AtomicBool::new(false));
             let dialog_open = Arc::new(AtomicBool::new(false));
+            let edge_dock = Arc::new(AtomicBool::new(edge_dock_init));
+            let ribbon_open = Arc::new(AtomicBool::new(true));
+            let ribbon_gen = Arc::new(AtomicU64::new(0));
             let update_state = Arc::new(Mutex::new(UpdateState::default()));
 
             let open_item = MenuItemBuilder::with_id("open", "Open Daydesk").build(app)?;
@@ -618,6 +756,9 @@ pub fn run() {
             let min_item = MenuItemBuilder::with_id("minimize", "Minimize to tray").build(app)?;
             let lock_item = CheckMenuItemBuilder::with_id("lock", "Lock widget position")
                 .checked(locked)
+                .build(app)?;
+            let ribbon_item = CheckMenuItemBuilder::with_id("ribbon", "Screen-edge ribbon")
+                .checked(edge_dock_init)
                 .build(app)?;
             let update_item =
                 MenuItemBuilder::with_id("update", "Check for updates").build(app)?;
@@ -629,6 +770,7 @@ pub fn run() {
                 .item(&min_item)
                 .separator()
                 .item(&lock_item)
+                .item(&ribbon_item)
                 .separator()
                 .item(&update_item)
                 .separator()
@@ -674,6 +816,11 @@ pub fn run() {
                             }
                             let _ = app.emit("lock-changed", next);
                         }
+                        "ribbon" => {
+                            let next = !state.edge_dock.load(Ordering::Relaxed);
+                            let _ = set_edge_dock(app.clone(), state, next);
+                            let _ = app.emit("edge-dock-changed", next);
+                        }
                         "update" => {
                             let ready = state.update_state.lock().unwrap().ready.is_some();
                             if ready {
@@ -718,9 +865,13 @@ pub fn run() {
                 dialog_open: dialog_open.clone(),
                 resizing_panel: AtomicBool::new(true),
                 bounds_gen: Arc::new(AtomicU64::new(0)),
+                edge_dock: edge_dock.clone(),
+                ribbon_open: ribbon_open.clone(),
+                ribbon_gen,
                 update_state: update_state.clone(),
                 update_menu_item: Mutex::new(Some(update_item)),
                 lock_menu_item: Mutex::new(Some(lock_item)),
+                ribbon_menu_item: Mutex::new(Some(ribbon_item)),
             });
 
             apply_bounds(&win, &bounds, min_h);
@@ -730,6 +881,10 @@ pub fn run() {
 
             win_desktop::install_desktop_hook(handle.clone(), wanted, quitting, dialog_open);
             win_desktop::show_inactive(&win);
+            if edge_dock_init {
+                let st = app.state::<AppState>();
+                slide_ribbon(&handle, &st, false, false);
+            }
 
             let _ = app.global_shortcut().register(Shortcut::new(
                 Some(Modifiers::CONTROL | Modifiers::ALT),
@@ -765,6 +920,7 @@ pub fn run() {
                     if state.wanted.load(Ordering::Relaxed)
                         && !state.dialog_open.load(Ordering::Relaxed)
                         && !state.quitting.load(Ordering::Relaxed)
+                        && !state.edge_dock.load(Ordering::Relaxed)
                     {
                         if let Some(wv) = app.get_webview_window("main") {
                             win_desktop::lower_window(&wv);
@@ -812,6 +968,8 @@ pub fn run() {
             set_locked,
             set_startup,
             set_ui_prefs,
+            set_edge_dock,
+            set_ribbon_open,
             minimize_to_tray,
             backup_export,
             backup_restore,
